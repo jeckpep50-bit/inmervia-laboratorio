@@ -6,6 +6,12 @@ const files = fs
   .filter((name) => name.endsWith('.js'))
   .map((name) => path.join('docs', name));
 files.push('server.mjs');
+files.push(
+  ...fs
+    .readdirSync('docs/digestive')
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => path.join('docs/digestive', name)),
+);
 for (const file of files) {
   const result = spawnSync(process.execPath, ['--check', file], {
     stdio: 'inherit',

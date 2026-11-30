@@ -1,0 +1,561 @@
+{
+  "organ__mouth": {
+    "ok": true,
+    "pass": false,
+    "errors": [
+      "floating/detached part in organ__mouth (909 verts at [-0.001, -0.055, 0.731])"
+    ],
+    "warnings": [
+      "2 parts fully enclosed, not touching (eyes/internals?): ['organ__mouth', 'organ__mouth']",
+      "asset lowest point z=0.691 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.691,
+    "zfighting": [],
+    "floating": [
+      {
+        "object": "organ__mouth",
+        "island_verts": 909,
+        "center": [
+          -0.001,
+          -0.055,
+          0.731
+        ]
+      }
+    ],
+    "back_to_back": [],
+    "enclosed": [
+      {
+        "object": "organ__mouth",
+        "island_verts": 10,
+        "center": [
+          -0.001,
+          -0.071,
+          0.73
+        ]
+      },
+      {
+        "object": "organ__mouth",
+        "island_verts": 7,
+        "center": [
+          -0.001,
+          -0.063,
+          0.735
+        ]
+      }
+    ],
+    "objects": {
+      "organ__mouth": {
+        "verts": 2151,
+        "faces": 4282,
+        "tris": 4282,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 5,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    },
+    "component_checks": [
+      {
+        "ok": true,
+        "pass": true,
+        "errors": [],
+        "warnings": [
+          "asset lowest point z=0.7214 (not resting on ground plane z=0)"
+        ],
+        "ground_z": 0.7214,
+        "zfighting": [],
+        "floating": [],
+        "back_to_back": [],
+        "enclosed": [],
+        "objects": {
+          "mouth_component_0": {
+            "verts": 909,
+            "faces": 1814,
+            "tris": 1814,
+            "ngons": 0,
+            "boundary_edges": 0,
+            "nonmanifold_edges": 0,
+            "wire_edges": 0,
+            "loose_verts": 0,
+            "degenerate_faces": 0,
+            "zero_length_edges": 0,
+            "inconsistent_normals_edges": 0,
+            "duplicate_verts": 0,
+            "islands": 1,
+            "inside_out_islands": 0,
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "materials": 1
+          }
+        }
+      },
+      {
+        "ok": true,
+        "pass": true,
+        "errors": [],
+        "warnings": [
+          "asset lowest point z=0.6941 (not resting on ground plane z=0)"
+        ],
+        "ground_z": 0.6941,
+        "zfighting": [],
+        "floating": [],
+        "back_to_back": [],
+        "enclosed": [],
+        "objects": {
+          "mouth_component_1": {
+            "verts": 961,
+            "faces": 1918,
+            "tris": 1918,
+            "ngons": 0,
+            "boundary_edges": 0,
+            "nonmanifold_edges": 0,
+            "wire_edges": 0,
+            "loose_verts": 0,
+            "degenerate_faces": 0,
+            "zero_length_edges": 0,
+            "inconsistent_normals_edges": 0,
+            "duplicate_verts": 0,
+            "islands": 1,
+            "inside_out_islands": 0,
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "materials": 1
+          }
+        }
+      },
+      {
+        "ok": true,
+        "pass": true,
+        "errors": [],
+        "warnings": [
+          "asset lowest point z=0.691 (not resting on ground plane z=0)"
+        ],
+        "ground_z": 0.691,
+        "zfighting": [],
+        "floating": [],
+        "back_to_back": [],
+        "enclosed": [],
+        "objects": {
+          "mouth_component_2": {
+            "verts": 264,
+            "faces": 524,
+            "tris": 524,
+            "ngons": 0,
+            "boundary_edges": 0,
+            "nonmanifold_edges": 0,
+            "wire_edges": 0,
+            "loose_verts": 0,
+            "degenerate_faces": 0,
+            "zero_length_edges": 0,
+            "inconsistent_normals_edges": 0,
+            "duplicate_verts": 0,
+            "islands": 1,
+            "inside_out_islands": 0,
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "materials": 1
+          }
+        }
+      }
+    ],
+    "accepted_anatomical_separation": "Tongue and upper/lower gums occupy their source positions. They are intentionally separate tissues; each substantial connected surface is checked independently."
+  },
+  "organ__esophagus": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.376 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.376,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__esophagus": {
+        "verts": 291,
+        "faces": 578,
+        "tris": 578,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__stomach": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.2999 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.2999,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__stomach": {
+        "verts": 907,
+        "faces": 1810,
+        "tris": 1810,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__liver": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.288 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.288,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__liver": {
+        "verts": 7002,
+        "faces": 12049,
+        "tris": 14000,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__gallbladder": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.3111 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.3111,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__gallbladder": {
+        "verts": 1200,
+        "faces": 2396,
+        "tris": 2396,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__pancreas": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.2644 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.2644,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__pancreas": {
+        "verts": 2447,
+        "faces": 4890,
+        "tris": 4890,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__small-intestine": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.0657 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.0657,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__small-intestine": {
+        "verts": 6966,
+        "faces": 12910,
+        "tris": 13996,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__large-intestine": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "hidden back-to-back faces: organ__large-intestine (1 pairs) - delete to save tris",
+      "asset lowest point z=0.0823 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.0823,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [
+      {
+        "where": "organ__large-intestine",
+        "tri_pairs": 1
+      }
+    ],
+    "enclosed": [],
+    "objects": {
+      "organ__large-intestine": {
+        "verts": 6337,
+        "faces": 12658,
+        "tris": 12658,
+        "ngons": 0,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 4,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__rectum": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.0304 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.0304,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__rectum": {
+        "verts": 953,
+        "faces": 1864,
+        "tris": 1864,
+        "ngons": 0,
+        "boundary_edges": 40,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "organ__anus": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.0173 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.0173,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "organ__anus": {
+        "verts": 148,
+        "faces": 254,
+        "tris": 254,
+        "ngons": 0,
+        "boundary_edges": 40,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  },
+  "context__torso": {
+    "ok": true,
+    "pass": true,
+    "errors": [],
+    "warnings": [
+      "asset lowest point z=0.065 (not resting on ground plane z=0)"
+    ],
+    "ground_z": 0.065,
+    "zfighting": [],
+    "floating": [],
+    "back_to_back": [],
+    "enclosed": [],
+    "objects": {
+      "context__torso": {
+        "verts": 35566,
+        "faces": 70338,
+        "tris": 70338,
+        "ngons": 0,
+        "boundary_edges": 806,
+        "nonmanifold_edges": 0,
+        "wire_edges": 0,
+        "loose_verts": 0,
+        "degenerate_faces": 0,
+        "zero_length_edges": 0,
+        "inconsistent_normals_edges": 0,
+        "duplicate_verts": 0,
+        "islands": 1,
+        "inside_out_islands": 0,
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "materials": 1
+      }
+    }
+  }
+}

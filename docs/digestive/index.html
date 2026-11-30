@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#132f35" />
+    <title>Inside the human body · INMERVIA</title>
+    <meta
+      name="description"
+      content="Pick up, turn and explore the human digestive organs. Learn their English names in 3D and mixed reality."
+    />
+    <link rel="icon" href="../favicon.svg" />
+    <link rel="stylesheet" href="style.css?v=1.0.0" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "../vendor/three/three.module.js",
+          "three/addons/": "../vendor/three/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="header">
+      <a class="brand" href="../" aria-label="INMERVIA home"
+        ><img src="../brand.png" alt="INMERVIA"
+      /></a>
+      <span class="header-divider"></span>
+      <div class="chapter"><span>THE HUMAN BODY</span><strong>Digestive system</strong></div>
+      <div class="header-actions">
+        <button id="help" class="quiet">How to use</button
+        ><button id="enter-mr" class="mr-button">Enter mixed reality <span>↗</span></button>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <p class="eyebrow">AN INTERACTIVE ANATOMY LAB</p>
+          <h1>A closer look <em>inside.</em></h1>
+        </div>
+        <p class="intro-copy">Discover the organs.<br />Learn their names. Follow the food.</p>
+      </div>
+      <div class="lab-shell">
+        <aside class="sidebar">
+          <nav class="modes" aria-label="Learning activity">
+            <button data-mode="explore" class="active" aria-pressed="true">
+              01 <span>Explore</span></button
+            ><button data-mode="practice" aria-pressed="false">02 <span>Practice</span></button
+            ><button data-mode="journey" aria-pressed="false">03 <span>Food journey</span></button>
+          </nav>
+          <section class="organ-card" aria-live="polite">
+            <p id="organ-kicker" class="eyebrow">GET TO KNOW YOUR BODY</p>
+            <div class="name-row">
+              <h2 id="organ-name">Meet the<br />digestive system.</h2>
+              <span id="organ-dot" class="organ-dot"></span>
+            </div>
+            <p id="organ-function" class="function">
+              Select an organ on the model to discover its name and what it does.
+            </p>
+            <p id="organ-location" class="location">
+              You can also choose from the organ library below.
+            </p>
+            <div class="organ-actions">
+              <button id="pronounce" disabled>◖ Hear the name</button
+              ><button id="inspect" disabled>↗ Inspect up close</button>
+            </div>
+            <div id="inspection-tools" hidden>
+              <p class="eyebrow">TURN IT IN YOUR HANDS</p>
+              <div class="rotation-buttons">
+                <button data-rotate="x">Tilt ↻</button><button data-rotate="y">Turn ↻</button
+                ><button data-rotate="z">Roll ↻</button>
+              </div>
+              <label class="zoom-label" for="organ-scale"
+                >Magnify <output id="scale-value">1.0×</output></label
+              ><input id="organ-scale" type="range" min="0.5" max="3" step="0.1" value="1" /><button
+                id="return-organ"
+                class="return-button"
+              >
+                ↙ Return organ to the body
+              </button>
+            </div>
+          </section>
+          <section class="library">
+            <div class="library-heading">
+              <span class="eyebrow">ORGAN LIBRARY</span><span>10 structures</span>
+            </div>
+            <div id="organ-list"></div>
+          </section>
+          <p class="sidebar-note">
+            In mixed reality: point + trigger to select.<br />Hold the grip button to pick up and
+            turn.
+          </p>
+        </aside>
+        <section class="stage" aria-label="Interactive digestive system">
+          <div class="stage-caption">
+            <span class="live-dot"></span> HUMAN ANATOMY <span id="stage-state">Explore in 3D</span>
+          </div>
+          <div
+            id="viewer"
+            tabindex="0"
+            aria-label="3D anatomy model. Select an organ or drag the background to rotate the view."
+          ></div>
+          <div id="load-state" class="loading" role="status">
+            <div class="spinner"></div>
+            <strong id="load-message">Preparing your anatomy lab…</strong
+            ><button id="retry-load" hidden>Try again</button>
+          </div>
+          <div id="challenge" class="challenge" hidden aria-live="assertive" aria-atomic="true">
+            <div class="challenge-top">
+              <span id="challenge-count">CHALLENGE 01 / 10</span><span>NAME QUEST</span>
+            </div>
+            <h2 id="challenge-title">Find the liver</h2>
+            <p id="challenge-message">Point to the organ and select it.</p>
+            <div class="challenge-actions">
+              <button id="hint">Show a hint</button
+              ><button id="next-question" disabled>Next challenge →</button>
+            </div>
+          </div>
+          <div id="journey" class="journey" hidden aria-live="polite">
+            <span id="journey-count" class="eyebrow"></span>
+            <h2 id="journey-name"></h2>
+            <p id="journey-text"></p>
+            <div>
+              <button id="journey-back">← Back</button><button id="journey-play">Pause</button
+              ><button id="journey-next">Next →</button>
+            </div>
+            <small>Illustrated stages. Timing is simplified.</small>
+          </div>
+          <div id="selection-label" class="selection-label" hidden>
+            <span id="selection-label-text"></span>
+          </div>
+          <div class="view-controls">
+            <button id="torso" aria-pressed="true">◉ Torso on</button
+            ><button id="labels" aria-pressed="false">Aa Names off</button
+            ><button id="spread" aria-pressed="false">↔ Separate organs</button
+            ><button id="reset">↺ Reset body</button>
+          </div>
+          <p id="viewer-hint" class="viewer-hint">
+            Drag background to orbit · Scroll to zoom · Select an organ to explore
+          </p>
+          <p id="status" role="status" class="status"></p>
+        </section>
+      </div>
+      <section class="how-strip">
+        <div>
+          <span>01</span>
+          <p><strong>Look & learn</strong>Find each organ in its place.</p>
+        </div>
+        <div>
+          <span>02</span>
+          <p><strong>Pick it up</strong>Turn it around. Look closer.</p>
+        </div>
+        <div>
+          <span>03</span>
+          <p><strong>Know the name</strong>Put your English into practice.</p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span>INMERVIA · Learning beyond the classroom</span
+      ><a href="credits.html">Anatomy sources & credits</a
+      ><span>Designed for Meta Quest 2 · Also explore on a computer</span>
+    </footer>
+    <dialog id="help-dialog">
+      <button id="close-help" class="dialog-close" aria-label="Close">×</button>
+      <p class="eyebrow">YOUR EXPLORER'S GUIDE</p>
+      <h2>A whole new perspective.</h2>
+      <h3>On a computer</h3>
+      <p>
+        Click an organ to select it. Use <strong>Inspect up close</strong> to bring it forward. Drag
+        the selected organ to move it; use Tilt, Turn and Roll to rotate it. Drag the background to
+        orbit and scroll to zoom. Return it with <strong>Return organ to the body</strong>.
+      </p>
+      <h3>On Meta Quest</h3>
+      <p>
+        Open this link in <strong>Meta Quest Browser</strong> and choose
+        <strong>Enter mixed reality</strong>. Point and press the trigger to select. Hold the grip
+        button to bring an organ into your hand, then move and turn your controller. Release to
+        leave it in place. Use the panel to return organs. Press B or Y to bring the controls back
+        in front of you.
+      </p>
+      <h3>Practice</h3>
+      <p>
+        Read the large challenge card and select the organ on the model. Names are hidden during the
+        challenge. Use a hint when you need one. Practice has no audio.
+      </p>
+      <p>Quest 2 shows your room in grayscale, with the virtual organs in color.</p>
+      <button id="help-done" class="mr-button">Let's explore →</button>
+    </dialog>
+    <script type="module" src="app.js?v=1.0.0"></script>
+  </body>
+</html>

@@ -11,7 +11,8 @@
     "format": "prettier --write docs/*.js docs/index.html docs/credits.html docs/style.css server.mjs tests tools/*.mjs package.json",
     "format:check": "prettier --check docs/*.js docs/index.html docs/credits.html docs/style.css server.mjs tests tools/*.mjs package.json",
     "test:experience": "node tests/experience.mjs",
-    "test:pages": "node tests/pages.mjs"
+    "test:pages": "node tests/pages.mjs",
+    "test:digestive": "node tests/digestive.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1",

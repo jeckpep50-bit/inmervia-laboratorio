@@ -1,0 +1,34 @@
+# INMERVIA · Digestive system
+
+English vocabulary and elementary digestive functions for fifth-grade learners.
+
+Published entry: https://jeckpep50-bit.github.io/inmervia-laboratorio/digestive/
+
+## Experience
+
+- Ten source-based, independent anatomical structures and a hideable semitransparent head/torso shell.
+- Explore: trigger selects; locally generated English pronunciation accompanies selection. Grip brings an organ into the controller's hand, preserving rotation tracking. Release leaves it available to inspect; Return selected or Reset body restores the source arrangement.
+- Desktop: Inspect up close, pointer drag, three rotation axes and magnification.
+- Practice: large written task in the page and a separate 3D panel in MR. No practice audio. Questions require selecting the model, not a name from the library. Hints, persistent feedback, explicit Next and a complete ten-organ round.
+- Food journey: eight timed/steppable stages, including a separate accessory-organ explanation. Food is never depicted passing through liver, gallbladder or pancreas.
+- Both controllers can hold different organs; moving/rotating the controller moves/rotates its organ. B/Y recenters controls. Desktop and controller actions share the same state transitions.
+
+## Source and reproducibility
+
+BodyParts3D 4.0, © DBCLS, CC BY-SA 2.1 Japan. Derived model retains this licence. Source archive: `https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/partof_BP3D_4.0_obj_99.zip`.
+
+Extract the archive below `SOURCE/bp3d/` and use:
+
+```text
+blender --background --factory-startup --python-exit-code 1 --python tools/build_digestive.py -- --source SOURCE
+powershell -File tools/digestive_audio.ps1
+npm run test:digestive
+```
+
+`docs/digestive/assets/anatomy.json` maps source file IDs, centers and dimensions. `assets/src/digestive.blend` is the editable geometry. `assets/review/digestive-geometry-qa.json` retains raw geometry findings and separate mouth-component checks. Separate tongue and gum surfaces and open crop/teaching-region borders are intentional. Organs' ground offsets preserve anatomical positions. The mouth is a teaching region; the anus is marked using the source rectum's terminal region. Source data is an atlas, not a validation of a particular person's anatomy.
+
+## Validation limits
+
+`tests/digestive.mjs` runs browser, drag, quiz, audio availability, rendering-budget and synthetic Three.js controller-event tests. It does not claim physical Quest 2 validation. In-headset legibility, comfort, performance and real permission/entry behavior still require the user's headset.
+
+No student data, accounts, remote speech API or analytics are used.

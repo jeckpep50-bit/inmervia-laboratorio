@@ -673,3 +673,17 @@ dialog ol {
     inset: 130px 12px auto;
   }
 }
+/* Access to the independent English digestive anatomy module. */
+.module-link {
+  color: #176d72;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  padding: 10px;
+}
+@media (max-width: 650px) {
+  .module-link {
+    font-size: 10px;
+    max-width: 140px;
+  }
+}
