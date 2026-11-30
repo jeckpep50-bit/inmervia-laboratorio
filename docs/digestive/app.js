@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ORGANS, BY_ID, JOURNEY, makePractice, answerPractice, nextPractice } from './content.js';
+import { DigestiveSimulation } from './simulation.js?v=1.1.0';
+import { paintControls, paintTask } from './mr-ui.js?v=1.1.0';
 
 const $ = (id) => document.getElementById(id);
 const viewer = $('viewer');
@@ -58,8 +60,11 @@ let practice = makePractice(),
   feedback = '',
   hintShown = false,
   journeyIndex = 0,
-  playing = true,
-  journeyTime = 0;
+  simulation = null,
+  panelPage = 'tools',
+  activeHand = 'right',
+  xrNotice = '',
+  hoveredButton = null;
 let activeAudio = null,
   statusTimer = null,
   desktopDrag = null,
@@ -90,15 +95,21 @@ function pronounce() {
 }
 function toast(message) {
   $('status').textContent = message;
+  xrNotice = message;
+  drawPanel();
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => ($('status').textContent = ''), 5000);
+  statusTimer = setTimeout(() => {
+    $('status').textContent = '';
+    xrNotice = '';
+    drawPanel();
+  }, 5000);
 }
 function configureDesktop() {
   actor.position.set(0, 0, 0);
   actor.quaternion.identity();
   actor.scale.setScalar(1);
   camera.position.set(0.28, mode === 'explore' ? 0.54 : 0.67, mode === 'explore' ? 1.85 : 2.15);
-  controls.target.set(0, mode === 'explore' ? 0.45 : 0.62, 0);
+  controls.target.set(0, mode === 'explore' ? 0.45 : mode === 'journey' ? 0.5 : 0.62, 0);
   controls.update();
 }
 configureDesktop();
@@ -152,7 +163,13 @@ async function load() {
   $('retry-load').hidden = true;
   $('load-message').textContent = 'Preparing your anatomy lab…';
   try {
-    const gltf = await new GLTFLoader().loadAsync('assets/digestive.glb');
+    const [gltf, flowPaths] = await Promise.all([
+      new GLTFLoader().loadAsync('assets/digestive.glb'),
+      fetch('assets/flow-paths.json?v=1.1.0').then((r) => {
+        if (!r.ok) throw new Error('Flow paths could not load');
+        return r.json();
+      }),
+    ]);
     actor.add(gltf.scene);
     gltf.scene.updateMatrixWorld(true);
     const nodes = [];
@@ -224,6 +241,7 @@ async function load() {
         n.renderOrder = 10;
       }
     });
+    simulation = new DigestiveSimulation(actor, parts, flowPaths, updateJourney);
     ready = true;
     $('load-state').hidden = true;
     updateVisuals();
@@ -258,7 +276,7 @@ function select(id, { sound = true, quiz = true } = {}) {
   $('organ-dot').style.display = 'block';
   $('organ-dot').style.background = o.color;
   $('pronounce').disabled = mode !== 'explore';
-  $('inspect').disabled = false;
+  $('inspect').disabled = mode === 'journey';
   $('selection-label-text').textContent = o.name;
   document
     .querySelectorAll('[data-organ]')
@@ -312,7 +330,7 @@ function restoreAll() {
   $('spread').textContent = '↔ Separate organs';
 }
 function inspect() {
-  if (!selected || !ready) return;
+  if (!selected || !ready || mode === 'journey') return;
   const p = parts.get(selected);
   release(p);
   actor.attach(p);
@@ -334,7 +352,11 @@ function inspect() {
     .multiplyScalar(Math.min(2.6, 0.25 / Math.max(0.04, p.userData.radius * 2)));
   updateInspectUI();
   drawPanel();
-  toast('Drag to move. Use Tilt, Turn and Roll to rotate.');
+  toast(
+    renderer.xr.isPresenting
+      ? 'Hold grip to pick up. Use this controller to turn and move it.'
+      : 'Drag to move. Use Tilt, Turn and Roll to rotate.',
+  );
 }
 function updateInspectUI() {
   $('inspection-tools').hidden = !selected || !ghosts.get(selected)?.visible;
@@ -346,7 +368,7 @@ function updateInspectUI() {
   }
 }
 function rotateSelected(axis) {
-  if (!selected) return;
+  if (!selected || mode === 'journey') return;
   const p = parts.get(selected);
   release(p);
   actor.attach(p);
@@ -358,7 +380,7 @@ function rotateSelected(axis) {
   updateInspectUI();
 }
 function magnify(value) {
-  if (!selected) return;
+  if (!selected || mode === 'journey') return;
   const p = parts.get(selected);
   p.scale.copy(p.userData.home.scale).multiplyScalar(THREE.MathUtils.clamp(Number(value), 0.5, 3));
   ghosts.get(selected).visible = true;
@@ -366,7 +388,7 @@ function magnify(value) {
   drawPanel();
 }
 function toggleSpread() {
-  if (!ready) return;
+  if (!ready || mode === 'journey') return;
   const next = !spread;
   restoreAll();
   spread = next;
@@ -415,6 +437,8 @@ function updateVisuals() {
   for (const [id, p] of parts) {
     p.traverse((n) => {
       if (n.isMesh) {
+        const previousTransparent = n.material.transparent;
+        const previousSide = n.material.side;
         const highlighted =
           mode === 'journey'
             ? stage.id === id || stage.helpers?.includes(id)
@@ -423,13 +447,24 @@ function updateVisuals() {
         n.material.emissiveIntensity = highlighted ? 0.19 : 0;
         if (mode === 'journey') {
           n.material.transparent = true;
-          n.material.opacity = highlighted ? 1 : 0.28;
-          n.material.depthWrite = highlighted;
+          n.material.opacity = simulation?.inside
+            ? highlighted
+              ? 0.72
+              : 0.25
+            : highlighted
+              ? 1
+              : 0.28;
+          n.material.depthWrite = !simulation?.inside && highlighted;
+          n.material.forceSinglePass = true;
+          n.material.side = THREE.FrontSide;
         } else {
           n.material.transparent = false;
           n.material.opacity = 1;
           n.material.depthWrite = true;
+          n.material.side = THREE.DoubleSide;
         }
+        if (previousTransparent !== n.material.transparent || previousSide !== n.material.side)
+          n.material.needsUpdate = true;
       }
     });
   }
@@ -437,8 +472,10 @@ function updateVisuals() {
 function setMode(next) {
   if (!['explore', 'practice', 'journey'].includes(next)) return;
   silence();
+  simulation?.setActive(false);
   restoreAll();
   mode = next;
+  panelPage = 'tools';
   document.body.dataset.mode = next;
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === mode);
@@ -448,6 +485,7 @@ function setMode(next) {
   $('journey').hidden = mode !== 'journey';
   $('selection-label').hidden = true;
   $('labels').disabled = mode === 'practice';
+  $('spread').disabled = mode === 'journey';
   document.querySelectorAll('[data-organ]').forEach((b) => (b.disabled = mode === 'practice'));
   $('pronounce').disabled = mode !== 'explore' || !selected;
   if (mode === 'practice') {
@@ -460,9 +498,8 @@ function setMode(next) {
     updateChallenge();
   }
   if (mode === 'journey') {
-    journeyIndex = 0;
-    journeyTime = 0;
-    playing = true;
+    simulation?.setActive(true);
+    simulation?.restart();
     updateJourney();
   }
   if (!renderer.xr.isPresenting) configureDesktop();
@@ -470,7 +507,7 @@ function setMode(next) {
     mode === 'practice'
       ? 'Read. Find. Select.'
       : mode === 'journey'
-        ? 'Follow the digestive stages'
+        ? 'Digestion in motion'
         : 'Explore in 3D';
   updateVisuals();
   drawPanel();
@@ -518,54 +555,32 @@ function hint() {
   updateChallenge();
 }
 function updateJourney() {
+  if (!simulation) return;
+  const state = simulation.state;
+  journeyIndex = state.stage;
   const step = JOURNEY[journeyIndex];
   $('journey-count').textContent = `THE FOOD JOURNEY · ${journeyIndex + 1} / ${JOURNEY.length}`;
   $('journey-name').textContent = step.title;
   $('journey-text').textContent = step.text;
   $('journey-back').disabled = journeyIndex === 0;
   $('journey-next').disabled = journeyIndex === JOURNEY.length - 1;
-  $('journey-play').textContent = playing ? 'Pause' : 'Play';
-  select(step.id, { sound: false, quiz: false });
+  $('journey-play').textContent = state.complete ? 'Replay' : state.running ? 'Pause' : 'Play';
+  $('journey-progress').value = state.time;
+  $('journey-progress').max = state.total;
+  $('journey-speed').value = state.speed;
+  $('journey-clock').textContent = `${Math.floor(state.time)} / ${state.total} s · ${state.speed}×`;
+  $('inside-view').setAttribute('aria-pressed', String(state.inside));
+  $('inside-view').textContent = state.inside ? 'Inside view on' : 'Inside view off';
+  if (mode !== 'journey') return;
+  if (selected !== step.id) select(step.id, { sound: false, quiz: false });
   updateVisuals();
   drawPanel();
 }
 function stepJourney(delta) {
-  journeyIndex = THREE.MathUtils.clamp(journeyIndex + delta, 0, JOURNEY.length - 1);
-  journeyTime = 0;
-  updateJourney();
+  if (simulation) simulation.setStage(simulation.state.stage + delta);
 }
-
-const marker = new THREE.Mesh(
-  new THREE.SphereGeometry(0.009, 16, 12),
-  new THREE.MeshBasicMaterial({ color: 0xffd067, depthTest: false }),
-);
-marker.renderOrder = 25;
-scene.add(marker);
-marker.visible = false;
 function updateJourneyAnimation(dt) {
-  marker.visible = mode === 'journey' && ready;
-  if (!marker.visible) return;
-  if (playing) {
-    journeyTime += dt;
-    if (journeyTime > 11) {
-      if (journeyIndex < JOURNEY.length - 1) stepJourney(1);
-      else {
-        playing = false;
-        updateJourney();
-      }
-    }
-  }
-  const step = JOURNEY[journeyIndex],
-    p = parts.get(step.id),
-    box = new THREE.Box3().setFromObject(p),
-    v = box.getCenter(new THREE.Vector3()),
-    size = box.getSize(new THREE.Vector3());
-  const t = (journeyTime % 11) / 11;
-  // A surface highlight illustrates each stage; it is not a lumen/flow simulation.
-  v.y += (0.45 - t * 0.9) * size.y;
-  v.z = box.max.z + 0.015;
-  marker.position.copy(v);
-  marker.scale.setScalar(1 + 0.15 * Math.sin(journeyTime * 4));
+  if (mode === 'journey' && ready) simulation?.update(dt);
 }
 
 function pointerRay(e) {
@@ -673,156 +688,195 @@ function canvasPanel(width, height, meters) {
   scene.add(mesh);
   return { canvas, texture, mesh, buttons: [], width, height };
 }
-const panel = canvasPanel(900, 1200, 0.58),
-  taskPanel = canvasPanel(1200, 330, 1.05);
-function wrap(ctx, text, x, y, maxWidth, lineHeight, maxLines = 4) {
-  let line = '',
-    row = 0;
-  for (const word of text.split(' ')) {
-    const next = line + word + ' ';
-    if (ctx.measureText(next).width > maxWidth && line) {
-      ctx.fillText(line.trim(), x, y + row * lineHeight);
-      line = '';
-      row++;
-      if (row >= maxLines) return;
-    }
-    line += word + ' ';
-  }
-  if (row < maxLines) ctx.fillText(line.trim(), x, y + row * lineHeight);
-}
+const panel = canvasPanel(900, 1320, 0.58),
+  taskPanel = canvasPanel(1200, 450, 1.05);
 function drawPanel() {
-  const ctx = panel.canvas.getContext('2d');
-  panel.buttons = [];
-  ctx.fillStyle = '#f5f8ed';
-  ctx.fillRect(0, 0, 900, 1200);
-  ctx.fillStyle = '#193e40';
-  ctx.fillRect(0, 0, 900, 125);
-  ctx.fillStyle = '#b6d2bb';
-  ctx.font = 'bold 25px Arial';
-  ctx.fillText('INMERVIA / THE HUMAN BODY', 35, 47);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 42px Arial';
-  ctx.fillText('Digestive system', 35, 98);
-  function button(label, action, x, y, w = 395, h = 76, active = false) {
-    ctx.fillStyle = active ? '#214d4b' : '#e1eadd';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = active ? '#fff' : '#244c42';
-    ctx.font = 'bold 28px Arial';
-    wrap(ctx, label, x + 16, y + 46, w - 28, 32, 2);
-    panel.buttons.push({ x, y, w, h, action });
-  }
-  [
-    ['Explore', 'explore'],
-    ['Practice', 'practice'],
-    ['Journey', 'journey'],
-  ].forEach(([label, id], i) =>
-    button(label, () => setMode(id), 25 + i * 285, 147, 270, 73, mode === id),
-  );
-  const o = selected ? BY_ID[selected] : null;
-  ctx.fillStyle = '#274d43';
-  ctx.font = 'bold 43px Arial';
-  wrap(ctx, o?.name || 'Choose an organ', 35, 290, 830, 48, 2);
-  ctx.font = '30px Arial';
-  wrap(
-    ctx,
-    o?.function ||
-      'Point and trigger to select. Hold the grip button to pick up and turn an organ.',
-    35,
-    390,
-    820,
-    40,
-    3,
-  );
-  ctx.fillStyle = '#5a7665';
-  ctx.font = '25px Arial';
-  wrap(
-    ctx,
-    o?.location || 'Explore every side. Read the challenge above you in Practice.',
-    35,
-    535,
-    820,
-    33,
-    2,
-  );
-  button('Inspect up close', inspect, 30, 635);
-  button('Return selected', () => selected && restore(selected), 475, 635);
-  button(torso?.visible ? 'Hide torso' : 'Show torso', toggleTorso, 30, 731);
-  button(spread ? 'Assemble organs' : 'Separate organs', toggleSpread, 475, 731);
-  button('Return all organs', restoreAll, 30, 827);
-  button(names ? 'Hide names' : 'Show names', toggleNames, 475, 827);
-  if (mode === 'explore') {
-    button('Hear the name', pronounce, 30, 923);
-    button(
-      'Larger / smaller',
-      () => {
-        if (selected) {
-          const p = parts.get(selected);
-          magnify(
-            p.scale.x / p.userData.home.scale.x >= 2.8
-              ? 1
-              : p.scale.x / p.userData.home.scale.x + 0.4,
-          );
-        }
-      },
-      475,
-      923,
-    );
-  } else if (mode === 'practice') {
-    button('Show a hint', hint, 30, 923);
-    button(practice.complete ? 'Play again' : 'Next challenge', nextQuestion, 475, 923);
+  const state = simulation?.state;
+  const chosen = selected ? BY_ID[selected] : null;
+  let heading = chosen?.name || 'Choose an organ';
+  let body =
+    chosen?.function ||
+    'Point and trigger to select. Hold grip to pick up, move and turn. Either controller works alone.';
+  let buttons = [];
+  const item = (id, label, enabled = true) => ({ id, label, enabled });
+  if (panelPage === 'help') {
+    heading = 'One controller. All controls.';
+    body =
+      'Trigger selects. Grip picks up and turns. Release to let go. Stick up/down changes size; left/right changes distance. A/X returns the organ. B/Y recalls the panel.';
+    buttons = [
+      item('tools', 'Back to controls'),
+      item('library', 'Organ library', mode === 'explore'),
+      item('help-more', 'More guidance'),
+    ];
+    if (xrNotice === 'help-more')
+      body =
+        'Practice: read the yellow task. Select the organ on the body. A hint helps you find it. Simulation: Play or pause, change speed, move between stages, and replay the full process.';
+  } else if (panelPage === 'organs' && mode !== 'practice' && mode !== 'journey') {
+    heading = 'Organ library';
+    body = 'Select a name to find an organ, including those hidden behind others.';
+    buttons = ORGANS.map((o) => item('organ:' + o.id, o.name));
+    buttons.push(item('tools', 'Back to controls'), item('help', 'How to use'));
+  } else if (mode === 'journey') {
+    heading = JOURNEY[journeyIndex].title;
+    body = `${state?.speed || 1}× speed · ${Math.floor(state?.time || 0)} / ${state?.total || 75} s. Yellow: food / nutrients. Green: bile. Blue: juices / water.`;
+    buttons = [
+      item(
+        'pause',
+        state?.complete
+          ? 'Replay simulation'
+          : state?.running
+            ? 'Pause simulation'
+            : 'Play simulation',
+      ),
+      item('restart', 'Restart simulation'),
+      item('back-stage', 'Previous stage', journeyIndex > 0),
+      item('next-stage', 'Next stage', journeyIndex < 7),
+      item('slower', 'Slower', state?.speed > 0.5),
+      item('faster', 'Faster', state?.speed < 2),
+      item('inside', state?.inside ? 'Inside view on' : 'Inside view off'),
+      item('torso', torso?.visible ? 'Hide torso' : 'Show torso'),
+      item('names', names ? 'Hide names' : 'Show names'),
+      item('help', 'How to use'),
+      item('rewind', 'Back 5 seconds', state?.time > 0),
+      item('forward', 'Forward 5 seconds', !state?.complete),
+    ];
   } else {
-    button('Previous stage', () => stepJourney(-1), 30, 923);
-    button('Next stage', () => stepJourney(1), 475, 923);
+    buttons = [
+      item('inspect', 'Inspect up close', !!chosen),
+      item('return', 'Return selected', !!chosen),
+      item('smaller', 'Make smaller', !!chosen),
+      item('larger', 'Make larger', !!chosen),
+      item('tilt', 'Tilt organ', !!chosen),
+      item('turn', 'Turn organ', !!chosen),
+      item('roll', 'Roll organ', !!chosen),
+      item('torso', torso?.visible ? 'Hide torso' : 'Show torso'),
+      item('spread', spread ? 'Assemble organs' : 'Separate organs'),
+    ];
+    if (mode === 'practice')
+      buttons.push(
+        item('hint', 'Show a hint', !practice.solved && !practice.complete),
+        item(
+          'next',
+          practice.complete ? 'Play again' : 'Next challenge',
+          practice.solved || practice.complete,
+        ),
+        item('help', 'How to use'),
+      );
+    else
+      buttons.push(
+        item('names', names ? 'Hide names' : 'Show names'),
+        item('hear', 'Hear the name', !!chosen),
+        item('library', 'Organ library'),
+      );
   }
-  ctx.fillStyle = '#577460';
-  ctx.font = '24px Arial';
-  ctx.fillText('Trigger: select  |  Grip: pick up and turn', 35, 1050);
-  ctx.fillText('B / Y: bring this panel back in front', 35, 1090);
-  button('Exit mixed reality', () => renderer.xr.getSession()?.end(), 30, 1120, 840, 58);
-  panel.texture.needsUpdate = true;
-  const tctx = taskPanel.canvas.getContext('2d');
-  taskPanel.buttons = [];
-  const solved = practice.solved || practice.complete;
-  tctx.fillStyle = mode === 'practice' ? (solved ? '#e9f8e5' : '#fff4cc') : '#f0f6e7';
-  tctx.fillRect(0, 0, 1200, 330);
-  tctx.strokeStyle = solved ? '#367950' : '#d18c23';
-  tctx.lineWidth = 12;
-  tctx.strokeRect(6, 6, 1188, 318);
-  tctx.fillStyle = '#735321';
-  tctx.font = 'bold 26px Arial';
-  tctx.fillText(
-    mode === 'practice' ? $('challenge-count').textContent : 'THE FOOD JOURNEY',
-    35,
-    52,
-  );
-  tctx.fillStyle = '#173d33';
-  tctx.font = 'bold 62px Arial';
-  wrap(
-    tctx,
-    mode === 'practice' ? $('challenge-title').textContent : JOURNEY[journeyIndex].title,
-    35,
-    130,
-    1120,
-    65,
-    1,
-  );
-  tctx.font = '30px Arial';
-  wrap(
-    tctx,
-    mode === 'practice' ? $('challenge-message').textContent : JOURNEY[journeyIndex].text,
-    35,
-    190,
-    1120,
-    37,
-    3,
-  );
-  taskPanel.texture.needsUpdate = true;
+  paintControls(panel, {
+    mode,
+    heading,
+    body,
+    buttons,
+    notice: xrNotice === 'help-more' ? '' : xrNotice,
+    hover: hoveredButton,
+  });
+  if (mode === 'practice')
+    paintTask(taskPanel, {
+      kicker: $('challenge-count').textContent,
+      heading: $('challenge-title').textContent,
+      body: $('challenge-message').textContent,
+      solved: practice.solved || practice.complete,
+      hover: hoveredButton,
+      buttons: [
+        item('hint', 'Show a hint', !practice.solved && !practice.complete),
+        item(
+          'next',
+          practice.complete ? 'Play again' : 'Next challenge',
+          practice.solved || practice.complete,
+        ),
+      ],
+    });
+  else
+    paintTask(taskPanel, {
+      kicker: `SIMULATION · ${state?.speed || 1}× · ${Math.floor(state?.time || 0)} / ${state?.total || 75} s`,
+      heading: JOURNEY[journeyIndex].title,
+      body: JOURNEY[journeyIndex].text,
+      progress: (state?.time || 0) / (state?.total || 75),
+      hover: hoveredButton,
+      buttons: [
+        item('pause', state?.complete ? 'Replay' : state?.running ? 'Pause' : 'Play'),
+        item('restart', 'Restart simulation'),
+      ],
+    });
+}
+function resetBody() {
+  restoreAll();
+  if (renderer.xr.isPresenting) needsPlacement = true;
+  else configureDesktop();
+}
+function dispatchMR(id) {
+  if (['explore', 'practice', 'journey'].includes(id)) return setMode(id);
+  if (id.startsWith('organ:')) {
+    if (mode === 'explore') {
+      select(id.slice(6));
+      panelPage = 'tools';
+    }
+    drawPanel();
+    return;
+  }
+  if (id === 'library') {
+    if (mode === 'explore') panelPage = 'organs';
+    drawPanel();
+    return;
+  }
+  if (id === 'help' || id === 'tools') {
+    panelPage = id;
+    drawPanel();
+    return;
+  }
+  const actions = {
+    inspect,
+    return: () => selected && restore(selected),
+    smaller: () =>
+      selected &&
+      magnify(parts.get(selected).scale.x / parts.get(selected).userData.home.scale.x - 0.2),
+    larger: () =>
+      selected &&
+      magnify(parts.get(selected).scale.x / parts.get(selected).userData.home.scale.x + 0.2),
+    tilt: () => rotateSelected('x'),
+    turn: () => rotateSelected('y'),
+    roll: () => rotateSelected('z'),
+    torso: toggleTorso,
+    spread: toggleSpread,
+    names: toggleNames,
+    hear: pronounce,
+    hint,
+    next: nextQuestion,
+    pause: () => simulation?.toggle(),
+    restart: () => simulation?.restart(),
+    'back-stage': () => stepJourney(-1),
+    'next-stage': () => stepJourney(1),
+    slower: () => simulation?.setSpeed(simulation.speed - 0.5),
+    faster: () => simulation?.setSpeed(simulation.speed + 0.5),
+    inside: () => simulation?.toggleInside(),
+    rewind: () => simulation?.setTime(simulation.time - 5),
+    forward: () => simulation?.setTime(simulation.time + 5),
+    reset: resetBody,
+    recenter: positionPanels,
+    exit: () => renderer.xr.getSession()?.end(),
+    'help-more': () => {
+      xrNotice = 'help-more';
+    },
+  };
+  actions[id]?.();
+  drawPanel();
 }
 function positionPanels() {
   const view = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
     q = view.getWorldQuaternion(new THREE.Quaternion()),
     pos = view.getWorldPosition(new THREE.Vector3());
-  panel.mesh.position.copy(new THREE.Vector3(0.67, -0.09, -1.18).applyQuaternion(q).add(pos));
+  panel.mesh.position.copy(
+    new THREE.Vector3(activeHand === 'left' ? -0.67 : 0.67, -0.09, -1.18)
+      .applyQuaternion(q)
+      .add(pos),
+  );
   panel.mesh.quaternion.copy(q);
   taskPanel.mesh.position.copy(new THREE.Vector3(0, 0.39, -1.5).applyQuaternion(q).add(pos));
   taskPanel.mesh.quaternion.copy(q);
@@ -835,20 +889,31 @@ function xrRay(controller) {
   raycaster.far = 5;
   return raycaster;
 }
+function uiHit(ray) {
+  const hits = [];
+  for (const target of [panel, taskPanel]) {
+    if (!target.mesh.visible) continue;
+    target.mesh.updateWorldMatrix(true, false);
+    const hit = ray.intersectObject(target.mesh, false)[0];
+    if (!hit) continue;
+    const x = hit.uv.x * target.width,
+      y = (1 - hit.uv.y) * target.height;
+    const button = target.buttons.find(
+      (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
+    );
+    hits.push({ hit, button, target });
+  }
+  return hits.sort((a, b) => a.hit.distance - b.hit.distance)[0] || null;
+}
 function panelClick(ray) {
-  if (!panel.mesh.visible) return false;
-  const hit = ray.intersectObject(panel.mesh, false)[0];
-  if (!hit) return false;
-  const x = hit.uv.x * panel.width,
-    y = (1 - hit.uv.y) * panel.height;
-  const button = panel.buttons.find(
-    (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
-  );
-  button?.action();
+  const result = uiHit(ray);
+  if (!result) return false;
+  if (result.button?.enabled) dispatchMR(result.button.id);
   return true;
 }
 function grab(index) {
-  if (!ready || mode === 'journey') return;
+  if (!ready || mode === 'journey' || holds.has(index)) return;
+  if (uiHit(xrRay(controllers[index]))) return;
   const hit = organHit(xrRay(controllers[index]));
   if (!hit) return;
   const part = hit.object.userData.organRoot;
@@ -883,6 +948,15 @@ for (let i = 0; i < 2; i++) {
   );
   line.scale.z = 2;
   c.add(line);
+  c.userData.laser = line;
+  const cursor = new THREE.Mesh(
+    new THREE.SphereGeometry(0.0045, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0x64dcc5, depthTest: false }),
+  );
+  cursor.renderOrder = 70;
+  cursor.visible = false;
+  scene.add(cursor);
+  c.userData.cursor = cursor;
   const tip = new THREE.Mesh(
     new THREE.SphereGeometry(0.008, 8, 6),
     new THREE.MeshBasicMaterial({ color: 0xb5f4da }),
@@ -890,9 +964,9 @@ for (let i = 0; i < 2; i++) {
   tip.position.z = -0.04;
   g.add(tip);
   c.addEventListener('selectstart', () => {
-    if (holds.has(i)) return;
     const ray = xrRay(c);
     if (panelClick(ray)) return;
+    if (holds.has(i)) return;
     const hit = organHit(ray);
     if (hit) select(hit.object.userData.organRoot.userData.id);
   });
@@ -900,10 +974,14 @@ for (let i = 0; i < 2; i++) {
   c.addEventListener('squeezeend', () => drop(i));
   c.addEventListener('connected', (e) => {
     c.userData.source = e.data;
+    if (e.data.handedness === 'left' || e.data.handedness === 'right')
+      activeHand = e.data.handedness;
+    if (renderer.xr.isPresenting) positionPanels();
   });
   c.addEventListener('disconnected', () => {
     drop(i);
     c.userData.source = null;
+    c.userData.cursor.visible = false;
   });
 }
 async function enterMR() {
@@ -947,9 +1025,23 @@ renderer.xr.addEventListener('sessionstart', () => {
   panel.mesh.visible = true;
   taskPanel.mesh.visible = mode !== 'explore';
   $('enter-mr').textContent = 'Exit mixed reality';
+  const session = renderer.xr.getSession();
+  session.addEventListener('visibilitychange', () => {
+    if (session.visibilityState === 'visible') return;
+    silence();
+    releaseAll();
+    if (simulation) {
+      simulation.running = false;
+      updateJourney();
+    }
+  });
 });
 renderer.xr.addEventListener('sessionend', () => {
   silence();
+  if (simulation) {
+    simulation.running = false;
+    updateJourney();
+  }
   releaseAll();
   restoreAll();
   panel.mesh.visible = false;
@@ -957,6 +1049,7 @@ renderer.xr.addEventListener('sessionend', () => {
   controls.enabled = true;
   configureDesktop();
   $('enter-mr').textContent = 'Enter mixed reality ↗';
+  for (const c of controllers) c.userData.cursor.visible = false;
 });
 function placeMR() {
   const view = renderer.xr.getCamera(),
@@ -987,12 +1080,26 @@ function updateXR(dt) {
     taskPanel.mesh.position.lerp(target, 1 - Math.exp(-dt * 4));
     taskPanel.mesh.quaternion.slerp(q, 1 - Math.exp(-dt * 4));
   }
+  let hover = null;
   for (const c of controllers) {
+    if (c.userData.source && c.visible) {
+      const ui = uiHit(xrRay(c));
+      c.userData.cursor.visible = !!ui;
+      if (ui) {
+        c.userData.cursor.position.copy(ui.hit.point);
+        c.userData.laser.scale.z = ui.hit.distance;
+        hover = ui.button?.enabled ? ui.button.id : null;
+      } else c.userData.laser.scale.z = 2;
+    } else c.userData.cursor.visible = false;
     const gamepad = c.userData.source?.gamepad;
     if (!gamepad) continue;
     const recenter = !!gamepad.buttons[5]?.pressed;
     if (recenter && !c.userData.recenter) positionPanels();
     c.userData.recenter = recenter;
+    const returnPressed = !!gamepad.buttons[4]?.pressed;
+    if (returnPressed && !c.userData.returnPressed && selected && mode !== 'journey')
+      restore(selected);
+    c.userData.returnPressed = returnPressed;
     const index = controllers.indexOf(c),
       held = holds.get(index);
     if (held) {
@@ -1001,7 +1108,18 @@ function updateXR(dt) {
         const s = THREE.MathUtils.clamp(held.scale.x * (1 - stick * dt), 0.5, 3);
         held.scale.setScalar(s);
       }
+      const distanceAxis = gamepad.axes[2] || 0;
+      if (Math.abs(distanceAxis) > 0.25)
+        held.position.z = THREE.MathUtils.clamp(
+          held.position.z - distanceAxis * dt * 0.3,
+          -0.8,
+          -0.18,
+        );
     }
+  }
+  if (hover !== hoveredButton) {
+    hoveredButton = hover;
+    drawPanel();
   }
 }
 
@@ -1019,25 +1137,22 @@ document
 $('torso').onclick = toggleTorso;
 $('labels').onclick = toggleNames;
 $('spread').onclick = toggleSpread;
-$('reset').onclick = () => {
-  restoreAll();
-  if (renderer.xr.isPresenting) {
-    needsPlacement = true;
-  } else configureDesktop();
-};
+$('reset').onclick = resetBody;
 $('hint').onclick = hint;
 $('next-question').onclick = nextQuestion;
 $('journey-back').onclick = () => stepJourney(-1);
 $('journey-next').onclick = () => stepJourney(1);
 $('journey-play').onclick = () => {
-  playing = !playing;
-  if (journeyIndex === 7 && !playing) journeyTime = 0;
-  updateJourney();
+  simulation?.toggle();
 };
+$('journey-restart').onclick = () => simulation?.restart();
+$('journey-progress').oninput = (e) => simulation?.setTime(e.target.value);
+$('journey-speed').onchange = (e) => simulation?.setSpeed(Number(e.target.value));
+$('inside-view').onclick = () => simulation?.toggleInside();
 $('help').onclick = () => $('help-dialog').showModal();
 $('close-help').onclick = $('help-done').onclick = () => $('help-dialog').close();
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
+  if (document.hidden && !renderer.xr.isPresenting) {
     silence();
     releaseAll();
   }
@@ -1109,6 +1224,15 @@ window.digestive = {
   },
   get journeyIndex() {
     return journeyIndex;
+  },
+  get simulation() {
+    return simulation;
+  },
+  get panelPage() {
+    return panelPage;
+  },
+  get activeHand() {
+    return activeHand;
   },
   renderer,
   scene,

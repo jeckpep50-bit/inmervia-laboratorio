@@ -183,6 +183,86 @@ try {
     'Helper stage explains food does not pass through helpers',
     (await page.locator('#journey-text').textContent()).includes('food does not go through'),
   );
+  const processChecks = await page.evaluate(() => {
+    const d = window.digestive,
+      sim = d.simulation;
+    sim.running = false;
+    const test = {};
+    sim.setTime(9);
+    const first = sim.position.clone();
+    sim.setTime(10);
+    test.foodTravelsThroughEsophagus = sim.position.distanceTo(first) > 0.005;
+    test.esophagealContraction = [...sim.base].some(
+      ([mesh, base]) =>
+        mesh.userData.organRoot.userData.id === 'esophagus' &&
+        mesh.geometry.attributes.position.array.some((x, i) => Math.abs(x - base[i]) > 0.0001),
+    );
+    sim.setTime(19);
+    test.stomachMixesAndContracts = [...sim.base].some(
+      ([mesh, base]) =>
+        mesh.userData.organRoot.userData.id === 'stomach' &&
+        mesh.geometry.attributes.position.array.some((x, i) => Math.abs(x - base[i]) > 0.0001),
+    );
+    sim.setTime(29);
+    test.helperFluidsReachIntestine = sim.bile.visible && sim.juice.visible && sim.links.visible;
+    test.foodAvoidsHelperOrgans = !['liver', 'gallbladder', 'pancreas'].some((id) =>
+      sim.group.userData.foodPath.includes(id),
+    );
+    sim.setTime(40);
+    test.nutrientAbsorption = sim.nutrients.visible && !sim.water.visible;
+    const nutrientBefore = sim.nutrients.instanceMatrix.array.slice();
+    sim.setTime(41);
+    test.nutrientsMoveOutward = sim.nutrients.instanceMatrix.array.some(
+      (x, i) => x !== nutrientBefore[i],
+    );
+    sim.setTime(57);
+    test.waterAbsorption = sim.water.visible && !sim.nutrients.visible;
+    sim.setTime(67);
+    test.rectalStorage = sim.state.stage === 6;
+    sim.setTime(74);
+    test.wasteLeavesAtTheEnd =
+      sim.state.stage === 7 && sim.position.y < sim.rectum.getPointAt(0.85).y;
+    const frozen = sim.food.instanceMatrix.array.slice(),
+      pausedTime = sim.time;
+    sim.update(2);
+    test.pauseFreezesMotion =
+      sim.time === pausedTime && sim.food.instanceMatrix.array.every((x, i) => x === frozen[i]);
+    sim.setTime(sim.state.total);
+    test.simulationStopsAtEnd = sim.state.complete && !sim.running;
+    sim.toggle();
+    test.replayRestarts = sim.running && sim.time === 0;
+    d.setMode('explore');
+    test.anatomyRestoredAfterSimulation = [...sim.base].every(([mesh, base]) =>
+      mesh.geometry.attributes.position.array.every((x, i) => x === base[i]),
+    );
+    return test;
+  });
+  for (const [name, value] of Object.entries(processChecks))
+    ok('Digestive simulation: ' + name, value);
+  await page.locator('[data-mode="journey"]').click();
+  await page.locator('#journey-play').click();
+  const pausedTime = await page.evaluate(() => window.digestive.simulation.time);
+  await page.waitForTimeout(150);
+  ok(
+    'Pause button freezes the simulation',
+    await page.evaluate((t) => window.digestive.simulation.time === t, pausedTime),
+  );
+  await page.locator('#journey-progress').fill('40');
+  await page.locator('#journey-progress').dispatchEvent('input');
+  ok(
+    'Timeline seeks to nutrient absorption',
+    await page.evaluate(() => window.digestive.simulation.state.stage === 4),
+  );
+  await page.locator('#journey-speed').selectOption('2');
+  ok('Speed selector works', await page.evaluate(() => window.digestive.simulation.speed === 2));
+  await page.screenshot({ path: 'assets/review/digestive-simulation.png', fullPage: true });
+  await page.locator('#journey-restart').click();
+  ok(
+    'Restart button works',
+    await page.evaluate(
+      () => window.digestive.simulation.state.stage === 0 && window.digestive.simulation.running,
+    ),
+  );
   await page.locator('[data-mode="explore"]').click();
   // Exercise actual Three.js squeeze event handlers using synthetic controller poses.
   const grabResult = await page.evaluate(() => {

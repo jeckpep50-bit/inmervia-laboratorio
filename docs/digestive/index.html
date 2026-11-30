@@ -10,7 +10,7 @@
       content="Pick up, turn and explore the human digestive organs. Learn their English names in 3D and mixed reality."
     />
     <link rel="icon" href="../favicon.svg" />
-    <link rel="stylesheet" href="style.css?v=1.0.0" />
+    <link rel="stylesheet" href="style.css?v=1.1.0" />
     <script type="importmap">
       {
         "imports": {
@@ -46,7 +46,7 @@
             <button data-mode="explore" class="active" aria-pressed="true">
               01 <span>Explore</span></button
             ><button data-mode="practice" aria-pressed="false">02 <span>Practice</span></button
-            ><button data-mode="journey" aria-pressed="false">03 <span>Food journey</span></button>
+            ><button data-mode="journey" aria-pressed="false">03 <span>Simulation</span></button>
           </nav>
           <section class="organ-card" aria-live="polite">
             <p id="organ-kicker" class="eyebrow">GET TO KNOW YOUR BODY</p>
@@ -124,7 +124,35 @@
               <button id="journey-back">← Back</button><button id="journey-play">Pause</button
               ><button id="journey-next">Next →</button>
             </div>
-            <small>Illustrated stages. Timing is simplified.</small>
+            <label for="journey-progress" class="simulation-progress-label"
+              >Digestive progress <output id="journey-clock">0 / 75 s · 1×</output></label
+            >
+            <input
+              id="journey-progress"
+              type="range"
+              min="0"
+              max="75"
+              step="0.1"
+              value="0"
+              aria-label="Simulation progress"
+            />
+            <div class="simulation-options">
+              <button id="journey-restart">Restart</button
+              ><label
+                >Speed
+                <select id="journey-speed">
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2×</option>
+                </select></label
+              ><button id="inside-view" aria-pressed="true">Inside view on</button>
+            </div>
+            <div class="simulation-key">
+              <span class="food-key">● Food / nutrients</span><span class="bile-key">● Bile</span
+              ><span class="water-key">● Juices / water</span>
+            </div>
+            <small>Teaching simulation: motion, flow and timing are simplified.</small>
           </div>
           <div id="selection-label" class="selection-label" hidden>
             <span id="selection-label-text"></span>
@@ -176,17 +204,26 @@
         Open this link in <strong>Meta Quest Browser</strong> and choose
         <strong>Enter mixed reality</strong>. Point and press the trigger to select. Hold the grip
         button to bring an organ into your hand, then move and turn your controller. Release to
-        leave it in place. Use the panel to return organs. Press B or Y to bring the controls back
-        in front of you.
+        leave it in place. All tools work with just one controller, left or right. Use its trigger
+        on the floating panel, including while holding an organ. A or X returns an organ. B or Y
+        recalls the controls. The thumbstick changes a held organ's size (up/down) and distance
+        (left/right).
       </p>
       <h3>Practice</h3>
       <p>
         Read the large challenge card and select the organ on the model. Names are hidden during the
         challenge. Use a hint when you need one. Practice has no audio.
       </p>
+      <h3>Digestive simulation</h3>
+      <p>
+        See food move from the mouth to the anus. Watch contractions, digestive fluids and
+        absorption. Use Play/Pause, Restart, the stage buttons and Speed in the 3D panel. Inside
+        view makes the process visible through the organ walls. Motion and timing are simplified for
+        learning.
+      </p>
       <p>Quest 2 shows your room in grayscale, with the virtual organs in color.</p>
       <button id="help-done" class="mr-button">Let's explore →</button>
     </dialog>
-    <script type="module" src="app.js?v=1.0.0"></script>
+    <script type="module" src="app.js?v=1.1.0"></script>
   </body>
 </html>

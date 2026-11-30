@@ -853,3 +853,63 @@ body[data-mode='practice'] .organ-card {
     max-width: 300px;
   }
 }
+.journey {
+  right: auto;
+  width: 310px;
+}
+.simulation-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  margin-top: 15px;
+}
+#journey-progress {
+  width: 100%;
+  accent-color: #417e68;
+  margin: 8px 0 12px;
+}
+.journey .simulation-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.simulation-options label {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.simulation-options select {
+  font: inherit;
+  border: 1px solid #b9cbb3;
+  border-radius: 5px;
+  padding: 7px 3px;
+  color: #284b43;
+  background: #fff;
+}
+.journey .simulation-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  font-size: 10px;
+  margin-top: 13px;
+}
+.food-key {
+  color: #90621d;
+}
+.bile-key {
+  color: #4a742c;
+}
+.water-key {
+  color: #277791;
+}
+@media (max-width: 680px) {
+  .journey {
+    width: calc(100% - 30px);
+  }
+  .journey p {
+    font-size: 11px;
+  }
+}
