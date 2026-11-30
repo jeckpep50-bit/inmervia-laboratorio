@@ -43,7 +43,7 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(hand + ': ' + e.message));
     page.on('console', (m) => {
-      if (m.type() === 'error') console.log('BROWSER ERROR: ' + m.text());
+      if (m.type() === 'error') errors.push(hand + ': ' + m.text());
     });
     page.on('response', (r) => {
       if (r.status() >= 400) errors.push(hand + ': ' + r.status() + ' ' + r.url());
@@ -51,23 +51,6 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => window.digestive?.ready, null, { timeout: 60000 });
     await page.locator('#enter-mr').click();
-    await page.waitForTimeout(1500);
-    console.log(
-      JSON.stringify(
-        await page.evaluate(() => ({
-          xr: window.digestive.renderer.xr.isPresenting,
-          status: document.querySelector('#status').textContent,
-          inputs: window.digestive.renderer.xr.getSession()?.inputSources.length,
-          device: !!window.xrTestDevice,
-          controllers: Object.fromEntries(
-            Object.entries(window.xrTestDevice?.controllers || {}).map(([k, c]) => [
-              k,
-              c.connected,
-            ]),
-          ),
-        })),
-      ),
-    );
     await page.waitForFunction(
       () =>
         window.digestive.renderer.xr.isPresenting &&
@@ -137,6 +120,16 @@ try {
       await tap('trigger');
     }
     async function aimOrgan(id) {
+      // Return the test hand in front of the model after a fitting movement.
+      // Leaving it inside the torso can occlude rays to other separated organs.
+      await page.evaluate(() => {
+        window.xrTestDevice.controllers[window.xrTestHand].position.set(
+          window.xrTestHand === 'left' ? -0.23 : 0.23,
+          1.05,
+          -0.25,
+        );
+      });
+      await frames();
       const found = await page.evaluate(async (id) => {
         const THREE = await import('/vendor/three/three.module.js'),
           d = window.digestive,
@@ -175,238 +168,279 @@ try {
       assert.ok(found, hand + ': visible organ ray ' + id);
       await frames();
     }
-    await click('library');
-    await click('organ:liver');
+    const removed = ['smaller', 'larger', 'tilt', 'turn', 'roll', 'library'];
     ok(
-      hand + ': library selection via real trigger',
+      hand + ': marked exploration controls removed',
+      await page.evaluate(
+        (ids) => ids.every((id) => !window.digestive.panel.buttons.some((b) => b.id === id)),
+        removed,
+      ),
+    );
+    await aimOrgan('liver');
+    await tap('trigger');
+    ok(
+      hand + ': pointer selects the liver',
       await page.evaluate(() => window.digestive.selected === 'liver'),
     );
-    await click('inspect');
-    await aimOrgan('liver');
     await press('squeeze');
+    await page.waitForFunction(
+      () =>
+        window.digestive.holds.size === 1 && window.digestive.manipulation.transitions.size === 0,
+    );
     ok(
-      hand + ': grip picks up selected organ',
-      await page.evaluate(() => window.digestive.holds.size === 1),
+      hand + ': far grab arrives within 12cm of the hand',
+      await page.evaluate(() => [...window.digestive.holds.values()][0].position.length() < 0.12),
     );
     const before = await page.evaluate(() => {
       const d = window.digestive,
         p = d.parts.get('liver');
-      return { matrix: p.matrixWorld.toArray(), scale: p.scale.x };
+      return {
+        point: p.getWorldPosition(p.position.clone()).toArray(),
+        quaternion: p.getWorldQuaternion(p.quaternion.clone()).toArray(),
+        z: p.position.z,
+      };
     });
     await page.evaluate(() => {
-      const c = window.xrTestDevice.controllers[window.xrTestHand];
-      c.position.x += 0.1;
-      c.quaternion.set(0, 0.25, 0, 0.9682458);
+      window.xrTestDevice.controllers[window.xrTestHand].position.x += 0.12;
     });
-    await page.waitForTimeout(150);
+    await frames(3);
     ok(
-      hand + ': one grip controls movement and rotation',
+      hand + ': hand translation transfers one-to-one',
       await page.evaluate(
-        (before) =>
-          JSON.stringify(window.digestive.parts.get('liver').matrixWorld.toArray()) !==
-          JSON.stringify(before),
-        before.matrix,
+        (point) =>
+          Math.abs(
+            window.digestive.parts
+              .get('liver')
+              .getWorldPosition(window.digestive.parts.get('liver').position.clone()).x -
+              point[0] -
+              0.12,
+          ) < 0.002,
+        before.point,
       ),
     );
-    await click('larger');
+    await page.evaluate(() => {
+      window.xrTestDevice.controllers[window.xrTestHand].quaternion.set(0, 0.22, 0, 0.9754999);
+    });
+    await frames(3);
     ok(
-      hand + ': menu remains usable while holding an organ',
-      await page.evaluate(
-        (s) => window.digestive.holds.size === 1 && window.digestive.parts.get('liver').scale.x > s,
-        before.scale,
-      ),
+      hand + ': wrist rotation turns the organ',
+      await page.evaluate((q) => {
+        const p = window.digestive.parts.get('liver');
+        return (
+          p.getWorldQuaternion(p.quaternion.clone()).angleTo(p.quaternion.clone().fromArray(q)) >
+          0.2
+        );
+      }, before.quaternion),
     );
     await page.evaluate(() =>
-      window.xrTestDevice.controllers[window.xrTestHand].updateAxes('thumbstick', 0.8, -0.8),
+      window.xrTestDevice.controllers[window.xrTestHand].updateAxes('thumbstick', 0.8, 0),
     );
-    await page.waitForTimeout(250);
+    await frames(4);
     await page.evaluate(() =>
       window.xrTestDevice.controllers[window.xrTestHand].updateAxes('thumbstick', 0, 0),
     );
     ok(
-      hand + ': thumbstick adjusts held size and distance',
-      await page.evaluate(() => {
-        const d = window.digestive,
-          p = d.parts.get('liver');
-        return d.holds.size === 1 && p.position.z < -0.33;
-      }),
+      hand + ': sideways stick no longer pushes the organ away',
+      await page.evaluate(
+        (z) => Math.abs(window.digestive.parts.get('liver').position.z - z) < 1e-6,
+        before.z,
+      ),
     );
+    await click('torso');
+    ok(
+      hand + ': menu works while holding',
+      await page.evaluate(
+        () => window.digestive.holds.size === 1 && !window.digestive.torso.visible,
+      ),
+    );
+    await click('torso');
     await tap(hand === 'right' ? 'a-button' : 'x-button');
     await press('squeeze', 0);
     ok(
-      hand + ': same-controller A/X returns the organ',
+      hand + ': A/X returns the held organ',
       await page.evaluate(() => {
         const d = window.digestive,
           p = d.parts.get('liver');
-        return d.holds.size === 0 && p.position.distanceTo(p.userData.home.position) < 1e-6;
+        return (
+          d.holds.size === 0 &&
+          p.userData.assembled &&
+          p.position.distanceTo(p.userData.home.position) < 1e-6
+        );
       }),
     );
-    for (const id of ['tilt', 'turn', 'roll']) {
-      const q = await page.evaluate(() => window.digestive.parts.get('liver').quaternion.toArray());
-      await click(id);
-      ok(
-        hand + ': ' + id + ' available in MR',
-        await page.evaluate(
-          (q) =>
-            JSON.stringify(window.digestive.parts.get('liver').quaternion.toArray()) !==
-            JSON.stringify(q),
-          q,
-        ),
-      );
-    }
-    await click('return');
-    await click('smaller');
-    await click('larger');
-    await click('hear');
-    await click('torso');
-    ok(hand + ': torso hidden from MR', await page.evaluate(() => !window.digestive.torso.visible));
-    await click('torso');
     await click('spread');
     ok(
-      hand + ': organs separated from MR',
-      await page.evaluate(
-        () =>
-          window.digestive.parts
-            .get('pancreas')
-            .position.distanceTo(window.digestive.parts.get('pancreas').userData.home.position) >
-          0.05,
+      hand + ': all organs can be separated',
+      await page.evaluate(() =>
+        [...window.digestive.parts.values()].every((p) => !p.userData.assembled),
       ),
+    );
+    await aimOrgan('liver');
+    await press('squeeze');
+    await page.waitForFunction(() => window.digestive.manipulation.transitions.size === 0);
+    await page.evaluate(() => {
+      const d = window.digestive,
+        p = d.parts.get('liver'),
+        input = window.xrTestDevice.controllers[window.xrTestHand];
+      const target = d.actor.localToWorld(p.userData.home.position.clone()),
+        current = p.getWorldPosition(p.position.clone()),
+        delta = target.sub(current);
+      input.position.x += delta.x;
+      input.position.y += delta.y;
+      input.position.z += delta.z;
+    });
+    await frames(4);
+    ok(
+      hand + ': matching outline signals ready to fit',
+      await page.evaluate(() => window.digestive.parts.get('liver').userData.fitReady),
+    );
+    await press('squeeze', 0);
+    await page.waitForFunction(() => window.digestive.parts.get('liver').userData.assembled);
+    ok(
+      hand + ': release magnetically fits the organ',
+      await page.evaluate(() => {
+        const p = window.digestive.parts.get('liver');
+        return (
+          p.position.distanceTo(p.userData.home.position) < 1e-6 &&
+          p.quaternion.angleTo(p.userData.home.quaternion) < 1e-6
+        );
+      }),
     );
     await click('reset');
-    await page.waitForTimeout(150);
-    await click('names');
+    await frames(3);
     ok(
-      hand + ': names enabled from MR',
+      hand + ': assembly counter resets to ten',
       await page.evaluate(
-        () => document.querySelector('#labels').getAttribute('aria-pressed') === 'true',
-      ),
-    );
-    await click('names');
-    await click('library');
-    await click('help');
-    ok(
-      hand + ': in-headset help opens',
-      await page.evaluate(() => window.digestive.panelPage === 'help'),
-    );
-    await click('help-more');
-    await click('tools');
-    const panelBefore = await page.evaluate(() => {
-      window.digestive.panel.mesh.position.x += 0.4;
-      return window.digestive.panel.mesh.position.toArray();
-    });
-    await tap(hand === 'right' ? 'b-button' : 'y-button');
-    ok(
-      hand + ': B/Y recalls controls without a second controller',
-      await page.evaluate(
-        (p) =>
-          window.digestive.panel.mesh.position.distanceTo(
-            window.digestive.panel.mesh.position.clone().fromArray(p),
-          ) > 0.1,
-        panelBefore,
+        () => document.querySelector('#assembly-status').textContent === '10 / 10 organs in place',
       ),
     );
     await click('practice');
     ok(
-      hand + ': written practice task is visible in MR',
-      await page.evaluate(() => window.digestive.taskPanel.mesh.visible),
+      hand + ': assessment waits for Start in MR',
+      await page.evaluate(() => window.digestive.assessment.status === 'ready'),
     );
+    await click('assessment-next', 'taskPanel');
     ok(
-      hand + ': unanswered Next is disabled in 3D',
+      hand + ': Start opens question one',
       await page.evaluate(
-        () => !window.digestive.taskPanel.buttons.find((b) => b.id === 'next').enabled,
+        () =>
+          window.digestive.assessment.index === 0 &&
+          window.digestive.assessment.status === 'question',
       ),
     );
-    await click('hint', 'taskPanel');
-    await click('spread');
-    const target = await page.evaluate(() => window.digestive.practice.order[0]);
-    await aimOrgan(target);
-    await tap('trigger');
     ok(
-      hand + ': task answered by pointing with the sole controller',
-      await page.evaluate(() => window.digestive.practice.solved),
+      hand + ': Next is disabled before an answer',
+      await page.evaluate(
+        () => !window.digestive.taskPanel.buttons.find((b) => b.id === 'assessment-next').enabled,
+      ),
+    );
+    await click('spread');
+    for (let i = 0; i < 10; i++) {
+      const target = await page.evaluate(
+        () => window.digestive.assessment.order[window.digestive.assessment.index],
+      );
+      const response = i < 7 ? target : target === 'mouth' ? 'liver' : 'mouth';
+      await aimOrgan(response);
+      if (i === 0) {
+        await press('squeeze');
+        await page.waitForFunction(
+          () =>
+            window.digestive.holds.size === 1 &&
+            window.digestive.manipulation.transitions.size === 0,
+        );
+        ok(
+          hand + ': gripping alone does not grade an answer',
+          await page.evaluate(() => window.digestive.assessment.answers.length === 0),
+        );
+      }
+      await tap('trigger');
+      ok(
+        hand + ': question ' + (i + 1) + ' accepts one response',
+        await page.evaluate(
+          (i) =>
+            window.digestive.assessment.status === 'answered' &&
+            window.digestive.assessment.answers.length === i + 1,
+          i,
+        ),
+      );
+      if (i === 0) {
+        await tap('trigger');
+        ok(
+          hand + ': repeated trigger cannot change the answer',
+          await page.evaluate(() => window.digestive.assessment.answers.length === 1),
+        );
+        await press('squeeze', 0);
+      }
+      await tap(hand === 'right' ? 'a-button' : 'x-button');
+      await click('assessment-next', i % 2 ? 'panel' : 'taskPanel');
+    }
+    ok(
+      hand + ': Finish displays the correct 7/10 grade',
+      await page.evaluate(
+        () =>
+          window.digestive.assessment.status === 'complete' &&
+          document.querySelector('#assessment-grade').textContent === '7 / 10',
+      ),
     );
     ok(
-      hand + ': practice stays silent in immersive mode',
+      hand + ': assessment remains silent',
       await page.evaluate(() => !window.digestive.audioPlaying),
     );
-    await click('next', 'taskPanel');
+    await page.screenshot({ path: `assets/review/digestive-mr-grade-${hand}.png`, fullPage: true });
+    await click('assessment-next');
     ok(
-      hand + ': task advances from the written MR panel',
-      await page.evaluate(() => window.digestive.practice.index === 1),
+      hand + ': Start again clears the completed attempt',
+      await page.evaluate(
+        () =>
+          window.digestive.assessment.status === 'question' &&
+          window.digestive.assessment.answers.length === 0,
+      ),
     );
     await click('journey');
     ok(
-      hand + ': simulation mode entered',
-      await page.evaluate(() => window.digestive.mode === 'journey'),
+      hand + ': marked simulation controls removed',
+      await page.evaluate(() =>
+        ['slower', 'torso', 'help', 'library'].every(
+          (id) => !window.digestive.panel.buttons.some((b) => b.id === id),
+        ),
+      ),
     );
     await click('pause');
     const paused = await page.evaluate(() => window.digestive.simulation.time);
-    await page.waitForTimeout(200);
+    await frames(3);
     ok(
-      hand + ': MR pause freezes simulation time',
+      hand + ': simulation pause still works',
       await page.evaluate(
         (t) => !window.digestive.simulation.running && window.digestive.simulation.time === t,
         paused,
       ),
     );
-    await click('faster');
+    await click('speed');
     ok(
-      hand + ': speed changes in MR',
+      hand + ': remaining speed control cycles',
       await page.evaluate(() => window.digestive.simulation.speed === 1.5),
     );
-    await click('slower');
-    for (let i = 0; i < 3; i++) await click('next-stage');
+    for (let i = 0; i < 4; i++) await click('next-stage');
     ok(
-      hand + ': digestive helper flows shown',
-      await page.evaluate(
-        () =>
-          window.digestive.simulation.links.visible &&
-          window.digestive.simulation.bile.visible &&
-          window.digestive.simulation.juice.visible,
-      ),
-    );
-    await click('next-stage');
-    ok(
-      hand + ': nutrient absorption shown',
+      hand + ': nutrient absorption remains functional',
       await page.evaluate(() => window.digestive.simulation.nutrients.visible),
     );
     await click('next-stage');
     ok(
-      hand + ': water absorption shown',
+      hand + ': water absorption remains functional',
       await page.evaluate(() => window.digestive.simulation.water.visible),
     );
-    await click('inside');
-    ok(
-      hand + ': cutaway toggles in MR',
-      await page.evaluate(() => !window.digestive.simulation.inside),
-    );
-    await click('inside');
-    await click('back-stage');
     await click('restart');
     ok(
-      hand + ': restart returns to mouth',
-      await page.evaluate(
-        () => window.digestive.simulation.state.stage === 0 && window.digestive.simulation.running,
-      ),
+      hand + ': simulation restarts',
+      await page.evaluate(() => window.digestive.simulation.state.stage === 0),
     );
-    await page.evaluate(() => window.xrTestDevice.updateVisibilityState('visible-blurred'));
-    await page.waitForTimeout(150);
-    ok(
-      hand + ': headset interruption pauses simulation',
-      await page.evaluate(() => !window.digestive.simulation.running),
-    );
-    await page.evaluate(() => window.xrTestDevice.updateVisibilityState('visible'));
-    await page.waitForTimeout(150);
-    await page.screenshot({ path: `assets/review/digestive-mr-${hand}.png`, fullPage: true });
     await click('exit');
     await page.waitForFunction(() => !window.digestive.renderer.xr.isPresenting);
     ok(
-      hand + ': exit cleans up the immersive interface',
+      hand + ': leaving MR releases every hold',
       await page.evaluate(
-        () =>
-          !window.digestive.panel.mesh.visible &&
-          !window.digestive.taskPanel.mesh.visible &&
-          window.digestive.holds.size === 0,
+        () => window.digestive.holds.size === 0 && !window.digestive.panel.mesh.visible,
       ),
     );
     await context.close();

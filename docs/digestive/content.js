@@ -134,32 +134,3 @@ export const JOURNEY = [
     text: 'Solid waste leaves through the anus. The food journey is complete.',
   },
 ];
-export function makePractice(random = Math.random) {
-  const order = ORGANS.map((o) => o.id);
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  return { order, index: 0, solved: false, attempts: 0, firstTry: 0, complete: false };
-}
-export function answerPractice(state, id) {
-  if (state.complete || state.solved || !BY_ID[id]) return null;
-  state.attempts++;
-  const correct = id === state.order[state.index];
-  if (correct) {
-    state.solved = true;
-    if (state.attempts === 1) state.firstTry++;
-  }
-  return correct;
-}
-export function nextPractice(state) {
-  if (!state.solved || state.complete) return false;
-  if (state.index === state.order.length - 1) {
-    state.complete = true;
-    return true;
-  }
-  state.index++;
-  state.solved = false;
-  state.attempts = 0;
-  return true;
-}

@@ -539,7 +539,8 @@ button:active:not(:disabled) {
   position: absolute;
   top: 58px;
   left: 24px;
-  right: 24px;
+  right: auto;
+  width: 310px;
   background: #f9fcf4f5;
   border: 1px solid #bdcdb3;
   border-radius: 12px;
@@ -853,10 +854,6 @@ body[data-mode='practice'] .organ-card {
     max-width: 300px;
   }
 }
-.journey {
-  right: auto;
-  width: 310px;
-}
 .simulation-progress-label {
   display: flex;
   justify-content: space-between;
@@ -912,4 +909,32 @@ body[data-mode='practice'] .organ-card {
   .journey p {
     font-size: 11px;
   }
+}
+#assessment-grade {
+  display: block;
+  font-size: 29px;
+  font-weight: 750;
+  color: #205c36;
+  margin: 14px 0;
+}
+.assembly-readout {
+  position: absolute;
+  bottom: 105px;
+  left: 22px;
+  display: grid;
+  gap: 5px;
+  max-width: 310px;
+  pointer-events: none;
+  font-size: 11px;
+  color: #365e4c;
+}
+.assembly-readout strong {
+  font-size: 12px;
+}
+.assembly-readout span {
+  padding: 8px 10px;
+  border: 1px solid #aecbb7;
+  border-radius: 7px;
+  background: #f4fbefed;
+  line-height: 1.5;
 }

@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { makePractice, answerPractice, nextPractice, ORGANS } from '../docs/digestive/content.js';
+import { ORGANS } from '../docs/digestive/content.js';
 
 const checks = [],
   errors = [];
@@ -12,19 +12,6 @@ function ok(name, value) {
   checks.push(name);
   console.log('PASS: ' + name);
 }
-const deterministic = makePractice(() => 0.4);
-ok('Practice covers all ten names exactly once', new Set(deterministic.order).size === 10);
-ok('Cannot skip an unanswered question', nextPractice(deterministic) === false);
-for (let i = 0; i < 10; i++) {
-  const target = deterministic.order[deterministic.index];
-  ok('Question accepts correct organ ' + i, answerPractice(deterministic, target) === true);
-  ok('Repeated selection does not advance ' + i, answerPractice(deterministic, target) === null);
-  nextPractice(deterministic);
-}
-ok(
-  'Practice finishes only after all ten organs',
-  deterministic.complete && deterministic.firstTry === 10,
-);
 try {
   process.env.PORT = '0';
   ({ server } = await import('../server.mjs'));
@@ -135,47 +122,71 @@ try {
   );
   await page.locator('#reset').click();
   await page.locator('[data-mode="practice"]').click();
-  ok('Large written challenge is visible', await page.locator('#challenge').isVisible());
-  ok('Questions cannot be skipped', await page.locator('#next-question').isDisabled());
   ok(
-    'Names and library cannot reveal the answer',
+    'Assessment waits for an explicit start',
+    await page.evaluate(() => window.digestive.assessment.status === 'ready'),
+  );
+  ok('Start assessment button is enabled', await page.locator('#next-question').isEnabled());
+  await page.locator('#next-question').click();
+  ok(
+    'Assessment starts on the first question',
+    await page.evaluate(
+      () =>
+        window.digestive.assessment.index === 0 &&
+        window.digestive.assessment.status === 'question',
+    ),
+  );
+  ok('Unanswered question cannot advance', await page.locator('#next-question').isDisabled());
+  ok(
+    'Assessment hides labels and name library',
     (await page.locator('#labels').isDisabled()) &&
       (await page.locator('[data-organ="liver"]').isDisabled()),
   );
-  ok(
-    'Practice stops every pronunciation clip',
-    await page.evaluate(() => !window.digestive.audioPlaying),
-  );
   await page.locator('#hint').click();
-  ok('Written hint appears', (await page.locator('#challenge-message').textContent()).length > 10);
-  const target = await page.evaluate(() => window.digestive.practice.order[0]);
-  const wrong = ORGANS.find((o) => o.id !== target).id;
-  await page.evaluate((id) => window.digestive.select(id), wrong);
-  ok('Wrong answer keeps the challenge active', await page.locator('#next-question').isDisabled());
-  await page.evaluate((id) => window.digestive.select(id), target);
-  ok(
-    'Correct answer unlocks the next written challenge',
-    await page.locator('#next-question').isEnabled(),
-  );
-  ok(
-    'Selecting in practice never plays audio',
-    await page.evaluate(() => !window.digestive.audioPlaying),
-  );
-  await page.locator('#next-question').click();
-  ok(
-    'Next challenge advances once',
-    await page.evaluate(() => window.digestive.practice.index === 1),
-  );
-  for (let i = 1; i < 10; i++) {
-    await page.evaluate(() => {
-      const d = window.digestive;
-      d.select(d.practice.order[d.practice.index]);
-    });
+  ok('Assessment hint is written', await page.evaluate(() => window.digestive.assessment.hintUsed));
+  for (let i = 0; i < 10; i++) {
+    const target = await page.evaluate(
+      () => window.digestive.assessment.order[window.digestive.assessment.index],
+    );
+    const response = i < 7 ? target : target === 'mouth' ? 'liver' : 'mouth';
+    await page.evaluate((id) => window.digestive.select(id), response);
+    ok(
+      'Answered question can advance ' + (i + 1),
+      await page.locator('#next-question').isEnabled(),
+    );
+    await page.evaluate((id) => window.digestive.select(id), target);
+    ok(
+      'First answer is locked ' + (i + 1),
+      await page.evaluate((i) => window.digestive.assessment.answers.length === i + 1, i),
+    );
+    if (i === 9)
+      ok(
+        'Final button finishes the assessment',
+        (await page.locator('#next-question').textContent()) === 'Finish assessment',
+      );
     await page.locator('#next-question').click();
   }
   ok(
-    'All ten correct answers produce completion',
-    await page.evaluate(() => window.digestive.practice.complete),
+    'Seven correct first answers produce grade 7/10',
+    (await page.locator('#assessment-grade').textContent()).trim() === '7 / 10',
+  );
+  ok('Final grade is visible', await page.locator('#assessment-grade').isVisible());
+  ok(
+    'Assessment is complete and silent',
+    await page.evaluate(
+      () => window.digestive.assessment.status === 'complete' && !window.digestive.audioPlaying,
+    ),
+  );
+  await page.screenshot({ path: 'assets/review/digestive-assessment-grade.png', fullPage: true });
+  await page.locator('#next-question').click();
+  ok(
+    'Start again clears the previous answers and grade',
+    await page.evaluate(
+      () =>
+        window.digestive.assessment.status === 'question' &&
+        window.digestive.assessment.answers.length === 0 &&
+        document.querySelector('#assessment-grade').hidden,
+    ),
   );
   await page.locator('[data-mode="journey"]').click();
   await page.evaluate(() => window.digestive.stepJourney(3));
@@ -264,44 +275,91 @@ try {
     ),
   );
   await page.locator('[data-mode="explore"]').click();
-  // Exercise actual Three.js squeeze event handlers using synthetic controller poses.
-  const grabResult = await page.evaluate(() => {
+  const manipulationChecks = await page.evaluate(() => {
     const d = window.digestive,
       p = d.parts.get('liver');
-    d.inspect();
     d.restoreAll();
-    // Isolate an organ in front of all other anatomy for an unambiguous ray.
+    const c = d.controllers[0],
+      g = d.grips[0];
+    c.matrixAutoUpdate = true;
+    g.matrixAutoUpdate = true;
+    c.position.set(0, 0.45, 1.2);
+    g.position.copy(c.position);
+    c.quaternion.identity();
+    g.quaternion.identity();
     p.position.set(0, 0.45, 0.7);
-    d.actor.updateMatrixWorld(true);
-    d.controllers[0].matrixAutoUpdate = true;
-    d.grips[0].matrixAutoUpdate = true;
-    d.controllers[0].position.set(0, 0.45, 1.2);
-    d.grips[0].position.set(0, 0.45, 1.2);
-    d.controllers[0].quaternion.identity();
-    d.grips[0].quaternion.identity();
+    p.userData.assembled = false;
     d.scene.updateMatrixWorld(true);
-    d.controllers[0].dispatchEvent({ type: 'squeezestart' });
-    const held = d.holds.get(0) === p;
+    c.dispatchEvent({ type: 'squeezestart' });
+    d.manipulation.update(0.25);
+    const held = d.holds.get(0) === p,
+      closeToPalm = p.position.length() < 0.12;
     const before = p.getWorldPosition(p.position.clone());
-    d.grips[0].position.x += 0.2;
-    d.grips[0].rotation.y = 0.7;
+    g.position.x += 0.12;
     d.scene.updateMatrixWorld(true);
-    const moved = p.getWorldPosition(p.position.clone()).distanceTo(before) > 0.05;
-    const turned =
+    const directTranslation =
+      Math.abs(p.getWorldPosition(p.position.clone()).x - before.x - 0.12) < 1e-5;
+    g.rotation.y = 0.7;
+    d.scene.updateMatrixWorld(true);
+    const directRotation =
       p.getWorldQuaternion(p.quaternion.clone()).angleTo(p.userData.home.quaternion) > 0.4;
-    d.controllers[0].dispatchEvent({ type: 'squeezeend' });
+    c.dispatchEvent({ type: 'squeezeend' });
     const released = d.holds.size === 0 && p.parent === d.actor;
     d.restore('liver');
+    p.position.copy(p.userData.home.position).addScalar(0.015);
+    p.rotation.y = Math.PI;
+    p.scale.setScalar(1.3);
+    p.userData.assembled = false;
+    const fitAccepted = d.manipulation.trySnap(p);
+    d.manipulation.update(0.25);
+    const fitted =
+      p.userData.assembled &&
+      p.position.distanceTo(p.userData.home.position) < 1e-6 &&
+      p.quaternion.angleTo(p.userData.home.quaternion) < 1e-6 &&
+      p.scale.distanceTo(p.userData.home.scale) < 1e-6;
+    p.position.x += 0.4;
+    p.userData.assembled = false;
+    const wrongPlaceRejected = !d.manipulation.trySnap(p);
+    d.restore('liver');
+    g.rotation.set(0, 0, 0);
+    g.position.set(0, 0.5, 0.6);
+    d.scene.updateMatrixWorld(true);
+    p.position.copy(g.position).addScalar(0.02);
+    d.scene.updateMatrixWorld(true);
+    const contact = p.getWorldPosition(p.position.clone()),
+      near = d.manipulation.pickup(p, g, 0, contact, 'right');
+    const nearContactPreserved =
+      near && p.getWorldPosition(p.position.clone()).distanceTo(contact) < 1e-6;
+    d.restoreAll();
+    const poses = [...d.parts.values()].map((p) => p.position.clone());
+    d.motion.update(1, true);
+    const livingSurfaces = d.motion.surfaces.some((s) =>
+      s.mesh.geometry.attributes.position.array.some((x, i) => Math.abs(x - s.base[i]) > 1e-5),
+    );
+    const pivotsStayFixed = [...d.parts.values()].every(
+      (p, i) => p.position.distanceTo(poses[i]) < 1e-6,
+    );
+    d.motion.reset();
+    const cleanRestoration = d.motion.surfaces.every((s) =>
+      s.mesh.geometry.attributes.position.array.every((x, i) => x === s.base[i]),
+    );
     return {
       held,
-      moved,
-      turned,
+      closeToPalm,
+      directTranslation,
+      directRotation,
       released,
-      returned: p.position.distanceTo(p.userData.home.position) < 1e-6,
+      fitAccepted,
+      fitted,
+      wrongPlaceRejected,
+      nearContactPreserved,
+      livingSurfaces,
+      pivotsStayFixed,
+      cleanRestoration,
     };
   });
-  for (const [name, value] of Object.entries(grabResult))
-    ok('Controller simulation: ' + name, value);
+  for (const [name, value] of Object.entries(manipulationChecks))
+    ok('Organ handling: ' + name, value);
   for (const o of ORGANS) {
     const result = await page.request.get(new URL(`assets/audio/${o.id}.mp3`, base).href);
     ok(

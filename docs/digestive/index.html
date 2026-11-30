@@ -10,7 +10,7 @@
       content="Pick up, turn and explore the human digestive organs. Learn their English names in 3D and mixed reality."
     />
     <link rel="icon" href="../favicon.svg" />
-    <link rel="stylesheet" href="style.css?v=1.1.0" />
+    <link rel="stylesheet" href="style.css?v=1.2.0" />
     <script type="importmap">
       {
         "imports": {
@@ -45,7 +45,7 @@
           <nav class="modes" aria-label="Learning activity">
             <button data-mode="explore" class="active" aria-pressed="true">
               01 <span>Explore</span></button
-            ><button data-mode="practice" aria-pressed="false">02 <span>Practice</span></button
+            ><button data-mode="practice" aria-pressed="false">02 <span>Assessment</span></button
             ><button data-mode="journey" aria-pressed="false">03 <span>Simulation</span></button>
           </nav>
           <section class="organ-card" aria-live="polite">
@@ -107,13 +107,16 @@
           </div>
           <div id="challenge" class="challenge" hidden aria-live="assertive" aria-atomic="true">
             <div class="challenge-top">
-              <span id="challenge-count">CHALLENGE 01 / 10</span><span>NAME QUEST</span>
+              <span id="challenge-count">ASSESSMENT · 10 QUESTIONS</span><span>NAME QUEST</span>
             </div>
-            <h2 id="challenge-title">Find the liver</h2>
-            <p id="challenge-message">Point to the organ and select it.</p>
+            <h2 id="challenge-title">Ready to begin?</h2>
+            <p id="challenge-message">
+              Find each organ by its English name. Your first answer counts.
+            </p>
+            <output id="assessment-grade" hidden aria-label="Final grade out of ten"></output>
             <div class="challenge-actions">
               <button id="hint">Show a hint</button
-              ><button id="next-question" disabled>Next challenge →</button>
+              ><button id="next-question">Start assessment</button>
             </div>
           </div>
           <div id="journey" class="journey" hidden aria-live="polite">
@@ -166,6 +169,12 @@
           <p id="viewer-hint" class="viewer-hint">
             Drag background to orbit · Scroll to zoom · Select an organ to explore
           </p>
+          <div class="assembly-readout">
+            <strong id="assembly-status" hidden></strong
+            ><span id="assembly-help" hidden
+              >Move an organ to its outline. Release when the outline turns green.</span
+            >
+          </div>
           <p id="status" role="status" class="status"></p>
         </section>
       </div>
@@ -206,13 +215,16 @@
         button to bring an organ into your hand, then move and turn your controller. Release to
         leave it in place. All tools work with just one controller, left or right. Use its trigger
         on the floating panel, including while holding an organ. A or X returns an organ. B or Y
-        recalls the controls. The thumbstick changes a held organ's size (up/down) and distance
-        (left/right).
+        recalls the controls. The thumbstick changes a held organ's size (up/down). Move the
+        controller itself to bring the organ closer or farther. To reassemble, move the organ to its
+        outline and release when it turns green; it will align and fit into place.
       </p>
-      <h3>Practice</h3>
+      <h3>Assessment</h3>
       <p>
-        Read the large challenge card and select the organ on the model. Names are hidden during the
-        challenge. Use a hint when you need one. Practice has no audio.
+        Choose Start assessment. Read each question and select an organ on the model. Your first
+        answer counts; press Next question after answering. Finish assessment shows your grade out
+        of ten. Names are hidden and the assessment has no audio. You can use a hint before
+        answering.
       </p>
       <h3>Digestive simulation</h3>
       <p>
@@ -224,6 +236,6 @@
       <p>Quest 2 shows your room in grayscale, with the virtual organs in color.</p>
       <button id="help-done" class="mr-button">Let's explore →</button>
     </dialog>
-    <script type="module" src="app.js?v=1.1.0"></script>
+    <script type="module" src="app.js?v=1.2.0"></script>
   </body>
 </html>

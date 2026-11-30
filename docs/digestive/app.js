@@ -2,9 +2,19 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ORGANS, BY_ID, JOURNEY, makePractice, answerPractice, nextPractice } from './content.js';
-import { DigestiveSimulation } from './simulation.js?v=1.1.0';
-import { paintControls, paintTask } from './mr-ui.js?v=1.1.0';
+import { ORGANS, BY_ID, JOURNEY } from './content.js';
+import {
+  makeAssessment,
+  startAssessment,
+  answerAssessment,
+  nextAssessment,
+  assessmentGrade,
+  assessmentView,
+} from './assessment.js?v=1.2.0';
+import { Manipulation, SPREAD_POSITIONS } from './manipulation.js?v=1.2.0';
+import { OrganMotion } from './organ-motion.js?v=1.2.0';
+import { DigestiveSimulation } from './simulation.js?v=1.2.0';
+import { paintControls, paintTask } from './mr-ui.js?v=1.2.0';
 
 const $ = (id) => document.getElementById(id);
 const viewer = $('viewer');
@@ -53,15 +63,12 @@ let torso,
   ready = false,
   selected = null,
   mode = 'explore',
-  names = false,
-  spread = false,
-  inspecting = false;
-let practice = makePractice(),
-  feedback = '',
-  hintShown = false,
+  names = false;
+let assessment = makeAssessment(),
   journeyIndex = 0,
   simulation = null,
-  panelPage = 'tools',
+  manipulation = null,
+  motion = null,
   activeHand = 'right',
   xrNotice = '',
   hoveredButton = null;
@@ -165,7 +172,7 @@ async function load() {
   try {
     const [gltf, flowPaths] = await Promise.all([
       new GLTFLoader().loadAsync('assets/digestive.glb'),
-      fetch('assets/flow-paths.json?v=1.1.0').then((r) => {
+      fetch('assets/flow-paths.json?v=1.2.0').then((r) => {
         if (!r.ok) throw new Error('Flow paths could not load');
         return r.json();
       }),
@@ -204,6 +211,7 @@ async function load() {
       };
       part.userData.radius =
         new THREE.Box3().setFromObject(part).getSize(new THREE.Vector3()).length() / 2;
+      part.userData.assembled = true;
       parts.set(o.id, part);
       ghost.traverse((n) => {
         if (n.isMesh) {
@@ -242,9 +250,25 @@ async function load() {
       }
     });
     simulation = new DigestiveSimulation(actor, parts, flowPaths, updateJourney);
+    motion = new OrganMotion(parts);
+    manipulation = new Manipulation(
+      actor,
+      ghosts,
+      holds,
+      (id, index) => {
+        toast(`${BY_ID[id].name} fitted into place.`);
+        updateAssemblyUI();
+        pulseController(index);
+      },
+      (id, index) => {
+        toast(`Release to fit ${BY_ID[id].name} into its outline.`);
+        pulseController(index);
+      },
+    );
     ready = true;
     $('load-state').hidden = true;
     updateVisuals();
+    updateAssemblyUI();
     drawPanel();
   } catch (error) {
     console.error(error);
@@ -265,16 +289,18 @@ for (const o of ORGANS) {
   $('organ-list').append(b);
 }
 
-function select(id, { sound = true, quiz = true } = {}) {
+function select(id, { sound = true, quiz = true, render = true } = {}) {
   if (!ready || !parts.has(id)) return;
   selected = id;
   const o = BY_ID[id];
-  $('organ-kicker').textContent = o.kind.toUpperCase();
-  $('organ-name').textContent = o.name;
-  $('organ-function').textContent = o.function;
-  $('organ-location').textContent = o.location;
-  $('organ-dot').style.display = 'block';
-  $('organ-dot').style.background = o.color;
+  if (mode !== 'practice') {
+    $('organ-kicker').textContent = o.kind.toUpperCase();
+    $('organ-name').textContent = o.name;
+    $('organ-function').textContent = o.function;
+    $('organ-location').textContent = o.location;
+    $('organ-dot').style.display = 'block';
+    $('organ-dot').style.background = o.color;
+  }
   $('pronounce').disabled = mode !== 'explore';
   $('inspect').disabled = mode === 'journey';
   $('selection-label-text').textContent = o.name;
@@ -282,60 +308,59 @@ function select(id, { sound = true, quiz = true } = {}) {
     .querySelectorAll('[data-organ]')
     .forEach((b) => b.classList.toggle('active', b.dataset.organ === id));
   if (mode === 'practice' && quiz) {
-    const answer = answerPractice(practice, id);
-    if (answer !== null) {
-      if (answer) {
-        feedback = 'Correct! ' + o.function;
-        toast('Correct! ' + o.name);
-      } else feedback = 'Try again. Read the name and look for the organ.';
-      updateChallenge();
-    }
+    answerAssessment(assessment, id);
+    updateChallenge({ render: false });
   }
   if (mode === 'explore' && sound) pronounce();
   updateVisuals();
   updateInspectUI();
-  drawPanel();
+  updateAssemblyUI();
+  if (render) drawPanel();
 }
 function release(part) {
-  for (const [index, held] of holds)
-    if (held === part) {
-      actor.attach(part);
-      holds.delete(index);
-    }
+  manipulation?.release(part);
 }
 function releaseAll() {
-  for (const p of [...holds.values()]) release(p);
+  for (const part of [...holds.values()]) release(part);
   desktopDrag = null;
   controls.enabled = !renderer.xr.isPresenting;
 }
-function restore(id) {
-  const p = parts.get(id);
-  if (!p) return;
-  release(p);
-  actor.attach(p);
-  p.position.copy(p.userData.home.position);
-  p.quaternion.copy(p.userData.home.quaternion);
-  p.scale.copy(p.userData.home.scale);
-  ghosts.get(id).visible = false;
-  if (id === selected) inspecting = false;
+function hasDetachedParts() {
+  return [...parts.values()].some((part) => !part.userData.assembled);
+}
+function updateAssemblyUI() {
+  const assembled = [...parts.values()].filter((part) => part.userData.assembled).length;
+  $('assembly-status').hidden = !ready || mode === 'journey';
+  $('assembly-status').textContent = `${assembled} / ${parts.size} organs in place`;
+  $('assembly-help').hidden = !ready || mode === 'journey' || !hasDetachedParts();
+  $('spread').setAttribute('aria-pressed', String(hasDetachedParts()));
+  $('spread').textContent = hasDetachedParts() ? 'Assemble all organs' : 'Separate organs';
+}
+function refreshManipulationUI() {
   updateVisuals();
   updateInspectUI();
+  updateAssemblyUI();
   drawPanel();
 }
-function restoreAll() {
-  releaseAll();
-  for (const id of parts.keys()) restore(id);
-  spread = false;
-  $('spread').setAttribute('aria-pressed', 'false');
-  $('spread').textContent = '↔ Separate organs';
+function restore(id, { refresh = true } = {}) {
+  const part = parts.get(id);
+  if (!part) return;
+  manipulation.resetPart(part);
+  if (refresh) refreshManipulationUI();
 }
+function restoreAll({ refresh = true } = {}) {
+  releaseAll();
+  for (const part of parts.values()) manipulation?.resetPart(part);
+  if (refresh) refreshManipulationUI();
+}
+
 function inspect() {
   if (!selected || !ready || mode === 'journey') return;
   const p = parts.get(selected);
   release(p);
   actor.attach(p);
   ghosts.get(selected).visible = true;
-  inspecting = true;
+  p.userData.assembled = false;
   const view = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
   const target = new THREE.Vector3(0, -0.13, -0.58)
     .applyQuaternion(view.getWorldQuaternion(new THREE.Quaternion()))
@@ -350,8 +375,7 @@ function inspect() {
   p.scale
     .copy(p.userData.home.scale)
     .multiplyScalar(Math.min(2.6, 0.25 / Math.max(0.04, p.userData.radius * 2)));
-  updateInspectUI();
-  drawPanel();
+  refreshManipulationUI();
   toast(
     renderer.xr.isPresenting
       ? 'Hold grip to pick up. Use this controller to turn and move it.'
@@ -377,44 +401,33 @@ function rotateSelected(axis) {
     Math.PI / 6,
   );
   ghosts.get(selected).visible = true;
-  updateInspectUI();
+  p.userData.assembled = false;
+  refreshManipulationUI();
 }
 function magnify(value) {
   if (!selected || mode === 'journey') return;
   const p = parts.get(selected);
   p.scale.copy(p.userData.home.scale).multiplyScalar(THREE.MathUtils.clamp(Number(value), 0.5, 3));
   ghosts.get(selected).visible = true;
-  updateInspectUI();
-  drawPanel();
+  p.userData.assembled = false;
+  refreshManipulationUI();
 }
 function toggleSpread() {
   if (!ready || mode === 'journey') return;
-  const next = !spread;
-  restoreAll();
-  spread = next;
-  if (spread) {
-    const positions = {
-      mouth: [-0.31, 0.77, 0.11],
-      esophagus: [0.27, 0.68, 0.13],
-      stomach: [0.29, 0.43, 0.18],
-      liver: [-0.28, 0.48, 0.13],
-      gallbladder: [-0.37, 0.3, 0.2],
-      pancreas: [0.32, 0.29, 0.22],
-      'small-intestine': [0, 0.23, 0.28],
-      'large-intestine': [0, 0.27, -0.04],
-      rectum: [-0.24, 0.1, 0.24],
-      anus: [0.24, 0.09, 0.23],
-    };
-    for (const [id, p] of parts) {
-      p.position.fromArray(positions[id]);
-      ghosts.get(id).visible = true;
-    }
+  if (hasDetachedParts()) {
+    restoreAll();
+    return;
   }
-  $('spread').setAttribute('aria-pressed', String(spread));
-  $('spread').textContent = spread ? '↔ Assemble organs' : '↔ Separate organs';
-  updateInspectUI();
-  drawPanel();
+  releaseAll();
+  for (const [id, part] of parts) {
+    manipulation.resetPart(part);
+    part.position.fromArray(SPREAD_POSITIONS[id]);
+    part.userData.assembled = false;
+    ghosts.get(id).visible = true;
+  }
+  refreshManipulationUI();
 }
+
 function toggleTorso() {
   if (!torso) return;
   torso.visible = !torso.visible;
@@ -424,7 +437,7 @@ function toggleTorso() {
 }
 function toggleNames() {
   if (mode === 'practice') {
-    toast('Names stay hidden during practice.');
+    toast('Names stay hidden during the assessment.');
     return;
   }
   names = !names;
@@ -470,12 +483,12 @@ function updateVisuals() {
   }
 }
 function setMode(next) {
-  if (!['explore', 'practice', 'journey'].includes(next)) return;
+  if (!['explore', 'practice', 'journey'].includes(next) || next === mode) return;
   silence();
+  motion?.reset();
   simulation?.setActive(false);
-  restoreAll();
+  restoreAll({ refresh: false });
   mode = next;
-  panelPage = 'tools';
   document.body.dataset.mode = next;
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === mode);
@@ -489,13 +502,12 @@ function setMode(next) {
   document.querySelectorAll('[data-organ]').forEach((b) => (b.disabled = mode === 'practice'));
   $('pronounce').disabled = mode !== 'explore' || !selected;
   if (mode === 'practice') {
-    practice = makePractice();
-    feedback = '';
-    hintShown = false;
+    assessment = makeAssessment();
+    selected = null;
     names = false;
     $('labels').setAttribute('aria-pressed', 'false');
     $('labels').textContent = 'Aa Names off';
-    updateChallenge();
+    updateChallenge({ render: false });
   }
   if (mode === 'journey') {
     simulation?.setActive(true);
@@ -505,55 +517,59 @@ function setMode(next) {
   if (!renderer.xr.isPresenting) configureDesktop();
   $('stage-state').textContent =
     mode === 'practice'
-      ? 'Read. Find. Select.'
+      ? 'English anatomy assessment'
       : mode === 'journey'
         ? 'Digestion in motion'
         : 'Explore in 3D';
   updateVisuals();
+  updateAssemblyUI();
+  updateInspectUI();
   drawPanel();
 }
-function updateChallenge() {
-  const complete = practice.complete,
-    o = BY_ID[practice.order[practice.index]];
-  $('challenge').classList.toggle('correct', practice.solved || complete);
-  $('challenge-count').textContent = complete
-    ? '10 / 10 ORGANS FOUND'
-    : `CHALLENGE ${String(practice.index + 1).padStart(2, '0')} / 10`;
-  $('challenge-title').textContent = complete
-    ? 'You know your organs!'
-    : practice.solved
-      ? '✓ ' + o.name
-      : 'Find the ' + o.name.toLowerCase();
-  $('challenge-message').textContent = complete
-    ? 'Great exploring! Try a new round to keep practising.'
-    : feedback || 'Point to the organ on the model and select it.';
-  $('hint').disabled = complete || practice.solved;
-  $('hint').textContent = hintShown ? 'Hint shown' : 'Show a hint';
-  $('next-question').disabled = !practice.solved && !complete;
-  $('next-question').textContent = complete
-    ? 'Play again →'
-    : practice.index === 9 && practice.solved
-      ? 'Finish →'
-      : 'Next challenge →';
-  drawPanel();
+function updateChallenge({ render = true } = {}) {
+  const view = assessmentView(assessment);
+  $('challenge').classList.toggle('correct', view.positive);
+  $('challenge-count').textContent = view.kicker;
+  $('challenge-title').textContent =
+    assessment.status === 'complete' ? 'Assessment complete' : view.heading;
+  $('challenge-message').textContent = view.body;
+  $('hint').disabled = !view.canHint;
+  $('hint').textContent = assessment.hintUsed ? 'Hint shown' : 'Show a hint';
+  $('next-question').disabled = !view.canAdvance;
+  $('next-question').textContent = view.primary;
+  $('assessment-grade').hidden = assessment.status !== 'complete';
+  $('assessment-grade').textContent =
+    assessment.status === 'complete' ? `${assessmentGrade(assessment).grade} / 10` : '';
+  if (mode === 'practice') {
+    $('organ-kicker').textContent = 'ENGLISH ANATOMY ASSESSMENT';
+    $('organ-name').textContent = assessment.status === 'complete' ? view.heading : 'Assessment';
+    $('organ-function').textContent = view.body;
+    $('organ-location').textContent = 'First answer counts · 10 questions · Grade /10';
+    $('organ-dot').style.display = 'none';
+  }
+  if (render) drawPanel();
 }
-function nextQuestion() {
-  if (practice.complete) {
-    practice = makePractice();
-  } else if (!nextPractice(practice)) return;
-  feedback = '';
-  hintShown = false;
+function advanceAssessment() {
+  if (assessment.status === 'ready' || assessment.status === 'complete') {
+    startAssessment(assessment);
+    restoreAll({ refresh: false });
+  } else if (!nextAssessment(assessment)) return;
+  releaseAll();
   selected = null;
+  document.querySelectorAll('[data-organ]').forEach((button) => button.classList.remove('active'));
+  $('inspect').disabled = true;
   $('selection-label').hidden = true;
   updateVisuals();
+  updateInspectUI();
+  updateAssemblyUI();
   updateChallenge();
 }
 function hint() {
-  if (practice.complete || practice.solved) return;
-  hintShown = true;
-  feedback = BY_ID[practice.order[practice.index]].hint;
+  if (assessment.status !== 'question') return;
+  assessment.hintUsed = true;
   updateChallenge();
 }
+
 function updateJourney() {
   if (!simulation) return;
   const state = simulation.state;
@@ -572,7 +588,7 @@ function updateJourney() {
   $('inside-view').setAttribute('aria-pressed', String(state.inside));
   $('inside-view').textContent = state.inside ? 'Inside view on' : 'Inside view off';
   if (mode !== 'journey') return;
-  if (selected !== step.id) select(step.id, { sound: false, quiz: false });
+  if (selected !== step.id) select(step.id, { sound: false, quiz: false, render: false });
   updateVisuals();
   drawPanel();
 }
@@ -604,6 +620,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     if (ghosts.get(p.userData.id).visible && mode !== 'journey') {
       select(p.userData.id, { sound: false });
       release(p);
+      p.userData.assembled = false;
       actor.attach(p);
       controls.enabled = false;
       const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(
@@ -622,6 +639,10 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (desktopDrag) {
     const point = ray.ray.intersectPlane(desktopDrag.plane, new THREE.Vector3());
     if (point) desktopDrag.part.position.copy(actor.worldToLocal(point.add(desktopDrag.offset)));
+    manipulation.guide(
+      desktopDrag.part,
+      manipulation.fitDistance(desktopDrag.part) <= manipulation.fitRange(desktopDrag.part),
+    );
     return;
   }
   const hit = organHit(ray);
@@ -643,7 +664,7 @@ function pointerUp(e) {
     trySnap(desktopDrag.part);
     desktopDrag = null;
     controls.enabled = true;
-    updateInspectUI();
+    refreshManipulationUI();
   }
   mouseDown = null;
 }
@@ -653,17 +674,8 @@ renderer.domElement.addEventListener('pointercancel', () => {
   mouseDown = null;
   controls.enabled = !renderer.xr.isPresenting;
 });
-function trySnap(p) {
-  const h = p.userData.home;
-  if (
-    p.position.distanceTo(h.position) < 0.065 &&
-    p.quaternion.angleTo(h.quaternion) < 0.5 &&
-    Math.abs(p.scale.x - h.scale.x) < 0.2
-  ) {
-    restore(p.userData.id);
-    return true;
-  }
-  return false;
+function trySnap(part, index = null) {
+  return manipulation.trySnap(part, index);
 }
 
 // The in-headset interface is rendered in 3D; it does not depend on DOM overlay support.
@@ -693,29 +705,31 @@ const panel = canvasPanel(900, 1320, 0.58),
 function drawPanel() {
   const state = simulation?.state;
   const chosen = selected ? BY_ID[selected] : null;
+  const item = (id, label, enabled = true) => ({ id, label, enabled });
   let heading = chosen?.name || 'Choose an organ';
   let body =
     chosen?.function ||
-    'Point and trigger to select. Hold grip to pick up, move and turn. Either controller works alone.';
-  let buttons = [];
-  const item = (id, label, enabled = true) => ({ id, label, enabled });
-  if (panelPage === 'help') {
-    heading = 'One controller. All controls.';
-    body =
-      'Trigger selects. Grip picks up and turns. Release to let go. Stick up/down changes size; left/right changes distance. A/X returns the organ. B/Y recalls the panel.';
+    'Point and trigger to select. Hold grip to bring an organ to your hand, move it and turn your wrist.';
+  let buttons;
+  if (mode === 'practice') {
+    const view = assessmentView(assessment);
+    heading = view.heading;
+    body = view.body;
     buttons = [
-      item('tools', 'Back to controls'),
-      item('library', 'Organ library', mode === 'explore'),
-      item('help-more', 'More guidance'),
+      item('assessment-next', view.primary, view.canAdvance),
+      item('assessment-hint', 'Show a hint', view.canHint),
+      item('spread', hasDetachedParts() ? 'Assemble all organs' : 'Separate organs'),
+      item('torso', torso?.visible ? 'Hide torso' : 'Show torso'),
+      item('return', 'Return selected', !!chosen),
     ];
-    if (xrNotice === 'help-more')
-      body =
-        'Practice: read the yellow task. Select the organ on the body. A hint helps you find it. Simulation: Play or pause, change speed, move between stages, and replay the full process.';
-  } else if (panelPage === 'organs' && mode !== 'practice' && mode !== 'journey') {
-    heading = 'Organ library';
-    body = 'Select a name to find an organ, including those hidden behind others.';
-    buttons = ORGANS.map((o) => item('organ:' + o.id, o.name));
-    buttons.push(item('tools', 'Back to controls'), item('help', 'How to use'));
+    paintTask(taskPanel, {
+      kicker: view.kicker,
+      heading: view.heading,
+      body: view.body,
+      solved: view.positive,
+      hover: hoveredButton,
+      buttons: buttons.slice(0, 2),
+    });
   } else if (mode === 'journey') {
     heading = JOURNEY[journeyIndex].title;
     body = `${state?.speed || 1}× speed · ${Math.floor(state?.time || 0)} / ${state?.total || 75} s. Yellow: food / nutrients. Green: bile. Blue: juices / water.`;
@@ -731,72 +745,15 @@ function drawPanel() {
       item('restart', 'Restart simulation'),
       item('back-stage', 'Previous stage', journeyIndex > 0),
       item('next-stage', 'Next stage', journeyIndex < 7),
-      item('slower', 'Slower', state?.speed > 0.5),
-      item('faster', 'Faster', state?.speed < 2),
+      item('speed', `Speed: ${state?.speed || 1}×`),
       item('inside', state?.inside ? 'Inside view on' : 'Inside view off'),
-      item('torso', torso?.visible ? 'Hide torso' : 'Show torso'),
       item('names', names ? 'Hide names' : 'Show names'),
-      item('help', 'How to use'),
-      item('rewind', 'Back 5 seconds', state?.time > 0),
+      item('rewind', 'Back 5 seconds', (state?.time || 0) > 0),
       item('forward', 'Forward 5 seconds', !state?.complete),
     ];
-  } else {
-    buttons = [
-      item('inspect', 'Inspect up close', !!chosen),
-      item('return', 'Return selected', !!chosen),
-      item('smaller', 'Make smaller', !!chosen),
-      item('larger', 'Make larger', !!chosen),
-      item('tilt', 'Tilt organ', !!chosen),
-      item('turn', 'Turn organ', !!chosen),
-      item('roll', 'Roll organ', !!chosen),
-      item('torso', torso?.visible ? 'Hide torso' : 'Show torso'),
-      item('spread', spread ? 'Assemble organs' : 'Separate organs'),
-    ];
-    if (mode === 'practice')
-      buttons.push(
-        item('hint', 'Show a hint', !practice.solved && !practice.complete),
-        item(
-          'next',
-          practice.complete ? 'Play again' : 'Next challenge',
-          practice.solved || practice.complete,
-        ),
-        item('help', 'How to use'),
-      );
-    else
-      buttons.push(
-        item('names', names ? 'Hide names' : 'Show names'),
-        item('hear', 'Hear the name', !!chosen),
-        item('library', 'Organ library'),
-      );
-  }
-  paintControls(panel, {
-    mode,
-    heading,
-    body,
-    buttons,
-    notice: xrNotice === 'help-more' ? '' : xrNotice,
-    hover: hoveredButton,
-  });
-  if (mode === 'practice')
-    paintTask(taskPanel, {
-      kicker: $('challenge-count').textContent,
-      heading: $('challenge-title').textContent,
-      body: $('challenge-message').textContent,
-      solved: practice.solved || practice.complete,
-      hover: hoveredButton,
-      buttons: [
-        item('hint', 'Show a hint', !practice.solved && !practice.complete),
-        item(
-          'next',
-          practice.complete ? 'Play again' : 'Next challenge',
-          practice.solved || practice.complete,
-        ),
-      ],
-    });
-  else
     paintTask(taskPanel, {
       kicker: `SIMULATION · ${state?.speed || 1}× · ${Math.floor(state?.time || 0)} / ${state?.total || 75} s`,
-      heading: JOURNEY[journeyIndex].title,
+      heading,
       body: JOURNEY[journeyIndex].text,
       progress: (state?.time || 0) / (state?.total || 75),
       hover: hoveredButton,
@@ -805,69 +762,55 @@ function drawPanel() {
         item('restart', 'Restart simulation'),
       ],
     });
+  } else {
+    buttons = [
+      item('inspect', 'Inspect up close', !!chosen),
+      item('return', 'Return selected', !!chosen),
+      item('torso', torso?.visible ? 'Hide torso' : 'Show torso'),
+      item('spread', hasDetachedParts() ? 'Assemble all organs' : 'Separate organs'),
+      item('names', names ? 'Hide names' : 'Show names'),
+      item('hear', 'Hear the name', !!chosen),
+    ];
+  }
+  paintControls(panel, { mode, heading, body, buttons, notice: xrNotice, hover: hoveredButton });
 }
 function resetBody() {
   restoreAll();
   if (renderer.xr.isPresenting) needsPlacement = true;
   else configureDesktop();
 }
-function dispatchMR(id) {
-  if (['explore', 'practice', 'journey'].includes(id)) return setMode(id);
-  if (id.startsWith('organ:')) {
-    if (mode === 'explore') {
-      select(id.slice(6));
-      panelPage = 'tools';
+const MR_ACTIONS = {
+  inspect,
+  return: () => selected && restore(selected),
+  torso: toggleTorso,
+  spread: toggleSpread,
+  names: toggleNames,
+  hear: pronounce,
+  'assessment-hint': hint,
+  'assessment-next': advanceAssessment,
+  pause: () => simulation?.toggle(),
+  restart: () => simulation?.restart(),
+  'back-stage': () => stepJourney(-1),
+  'next-stage': () => stepJourney(1),
+  speed: () => {
+    if (simulation) {
+      const speeds = [0.5, 1, 1.5, 2];
+      simulation.setSpeed(speeds[(speeds.indexOf(simulation.speed) + 1) % speeds.length]);
     }
-    drawPanel();
-    return;
-  }
-  if (id === 'library') {
-    if (mode === 'explore') panelPage = 'organs';
-    drawPanel();
-    return;
-  }
-  if (id === 'help' || id === 'tools') {
-    panelPage = id;
-    drawPanel();
-    return;
-  }
-  const actions = {
-    inspect,
-    return: () => selected && restore(selected),
-    smaller: () =>
-      selected &&
-      magnify(parts.get(selected).scale.x / parts.get(selected).userData.home.scale.x - 0.2),
-    larger: () =>
-      selected &&
-      magnify(parts.get(selected).scale.x / parts.get(selected).userData.home.scale.x + 0.2),
-    tilt: () => rotateSelected('x'),
-    turn: () => rotateSelected('y'),
-    roll: () => rotateSelected('z'),
-    torso: toggleTorso,
-    spread: toggleSpread,
-    names: toggleNames,
-    hear: pronounce,
-    hint,
-    next: nextQuestion,
-    pause: () => simulation?.toggle(),
-    restart: () => simulation?.restart(),
-    'back-stage': () => stepJourney(-1),
-    'next-stage': () => stepJourney(1),
-    slower: () => simulation?.setSpeed(simulation.speed - 0.5),
-    faster: () => simulation?.setSpeed(simulation.speed + 0.5),
-    inside: () => simulation?.toggleInside(),
-    rewind: () => simulation?.setTime(simulation.time - 5),
-    forward: () => simulation?.setTime(simulation.time + 5),
-    reset: resetBody,
-    recenter: positionPanels,
-    exit: () => renderer.xr.getSession()?.end(),
-    'help-more': () => {
-      xrNotice = 'help-more';
-    },
-  };
-  actions[id]?.();
+  },
+  inside: () => simulation?.toggleInside(),
+  rewind: () => simulation?.setTime(simulation.time - 5),
+  forward: () => simulation?.setTime(simulation.time + 5),
+  reset: resetBody,
+  recenter: positionPanels,
+  exit: () => renderer.xr.getSession()?.end(),
+};
+function dispatchMR(id) {
+  if (['explore', 'practice', 'journey'].includes(id)) setMode(id);
+  else MR_ACTIONS[id]?.();
   drawPanel();
 }
+
 function positionPanels() {
   const view = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
     q = view.getWorldQuaternion(new THREE.Quaternion()),
@@ -917,24 +860,27 @@ function grab(index) {
   const hit = organHit(xrRay(controllers[index]));
   if (!hit) return;
   const part = hit.object.userData.organRoot;
-  release(part);
-  select(part.userData.id, { sound: false });
-  grips[index].attach(part);
-  part.position.set(0, 0.015, -0.33);
-  holds.set(index, part);
-  ghosts.get(part.userData.id).visible = true;
-  inspecting = true;
-  updateInspectUI();
-  drawPanel();
+  select(part.userData.id, { sound: false, quiz: false });
+  manipulation.pickup(
+    part,
+    grips[index],
+    index,
+    hit.point,
+    controllers[index].userData.source?.handedness,
+  );
+  pulseController(index);
+  refreshManipulationUI();
 }
 function drop(index) {
   const part = holds.get(index);
   if (!part) return;
-  actor.attach(part);
-  holds.delete(index);
-  trySnap(part);
-  updateInspectUI();
-  drawPanel();
+  manipulation.release(part);
+  trySnap(part, index);
+  refreshManipulationUI();
+}
+function pulseController(index) {
+  const actuator = controllers[index]?.userData.source?.gamepad?.hapticActuators?.[0];
+  if (actuator?.pulse) Promise.resolve(actuator.pulse(0.3, 50)).catch(() => {});
 }
 for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i),
@@ -966,7 +912,10 @@ for (let i = 0; i < 2; i++) {
   c.addEventListener('selectstart', () => {
     const ray = xrRay(c);
     if (panelClick(ray)) return;
-    if (holds.has(i)) return;
+    if (holds.has(i)) {
+      if (mode === 'practice') select(holds.get(i).userData.id, { sound: false });
+      return;
+    }
     const hit = organHit(ray);
     if (hit) select(hit.object.userData.organRoot.userData.id);
   });
@@ -1108,13 +1057,6 @@ function updateXR(dt) {
         const s = THREE.MathUtils.clamp(held.scale.x * (1 - stick * dt), 0.5, 3);
         held.scale.setScalar(s);
       }
-      const distanceAxis = gamepad.axes[2] || 0;
-      if (Math.abs(distanceAxis) > 0.25)
-        held.position.z = THREE.MathUtils.clamp(
-          held.position.z - distanceAxis * dt * 0.3,
-          -0.8,
-          -0.18,
-        );
     }
   }
   if (hover !== hoveredButton) {
@@ -1139,7 +1081,7 @@ $('labels').onclick = toggleNames;
 $('spread').onclick = toggleSpread;
 $('reset').onclick = resetBody;
 $('hint').onclick = hint;
-$('next-question').onclick = nextQuestion;
+$('next-question').onclick = advanceAssessment;
 $('journey-back').onclick = () => stepJourney(-1);
 $('journey-next').onclick = () => stepJourney(1);
 $('journey-play').onclick = () => {
@@ -1166,6 +1108,8 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (renderer.xr.isPresenting) updateXR(dt);
   else controls.update();
+  manipulation?.update(dt);
+  motion?.update(dt, ready && mode === 'explore');
   updateJourneyAnimation(dt);
   for (const [id, label] of labels) {
     const part = parts.get(id);
@@ -1198,8 +1142,14 @@ window.digestive = {
   get selected() {
     return selected;
   },
-  get practice() {
-    return practice;
+  get assessment() {
+    return assessment;
+  },
+  get manipulation() {
+    return manipulation;
+  },
+  get motion() {
+    return motion;
   },
   get parts() {
     return parts;
@@ -1228,9 +1178,6 @@ window.digestive = {
   get simulation() {
     return simulation;
   },
-  get panelPage() {
-    return panelPage;
-  },
   get activeHand() {
     return activeHand;
   },
@@ -1248,7 +1195,7 @@ window.digestive = {
   toggleSpread,
   toggleNames,
   toggleTorso,
-  nextQuestion,
+  advanceAssessment,
   hint,
   grab,
   drop,

@@ -32,6 +32,9 @@ function button(panel, ctx, item, x, y, w, h, hover) {
   panel.buttons.push({ ...item, enabled, x, y, w, h });
 }
 export function paintControls(panel, view) {
+  const signature = JSON.stringify(view);
+  if (panel.signature === signature) return;
+  panel.signature = signature;
   const ctx = panel.canvas.getContext('2d');
   panel.buttons = [];
   ctx.fillStyle = '#f5f8ed';
@@ -48,7 +51,7 @@ export function paintControls(panel, view) {
     button(
       panel,
       ctx,
-      { id: mode, label: ['Explore', 'Practice', 'Simulation'][i], active: view.mode === mode },
+      { id: mode, label: ['Explore', 'Assessment', 'Simulation'][i], active: view.mode === mode },
       25 + i * 285,
       145,
       270,
@@ -90,6 +93,9 @@ export function paintControls(panel, view) {
   panel.texture.needsUpdate = true;
 }
 export function paintTask(panel, view) {
+  const signature = JSON.stringify(view);
+  if (panel.signature === signature) return;
+  panel.signature = signature;
   const ctx = panel.canvas.getContext('2d');
   panel.buttons = [];
   ctx.fillStyle = view.solved ? '#e9f8e5' : '#fff6d9';
