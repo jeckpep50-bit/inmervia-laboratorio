@@ -5,7 +5,6 @@ export const ORGANS = [
     color: '#c87875',
     function: 'Teeth break food into small pieces. Saliva starts digestion.',
     location: 'At the beginning of the digestive tract.',
-    hint: 'Look in the head. This is where you chew.',
     kind: 'Food pathway',
   },
   {
@@ -14,7 +13,6 @@ export const ORGANS = [
     color: '#b97576',
     function: 'Muscles push food down to the stomach.',
     location: 'A tube from the throat to the stomach.',
-    hint: 'Find the long tube above the stomach.',
     kind: 'Food pathway',
   },
   {
@@ -23,7 +21,6 @@ export const ORGANS = [
     color: '#d68a87',
     function: 'It mixes food with acid and digestive juices.',
     location: 'In the upper abdomen, on your left.',
-    hint: 'Look for a curved pouch below the esophagus.',
     kind: 'Food pathway',
   },
   {
@@ -32,7 +29,6 @@ export const ORGANS = [
     color: '#9f4d3c',
     function: 'It makes bile, which helps your body digest fats.',
     location: 'In the upper abdomen, mostly on your right.',
-    hint: 'Find the large organ above the intestines.',
     kind: 'Digestive helper',
   },
   {
@@ -41,7 +37,6 @@ export const ORGANS = [
     color: '#67815a',
     function: 'It stores bile and sends it to the small intestine.',
     location: 'A small sac under the liver.',
-    hint: 'Look under the liver. Separate the organs to see it.',
     kind: 'Digestive helper',
   },
   {
@@ -50,7 +45,6 @@ export const ORGANS = [
     color: '#d1a16a',
     function: 'It sends digestive juices to the small intestine.',
     location: 'Behind the stomach.',
-    hint: 'Look behind the stomach for a long, flat organ.',
     kind: 'Digestive helper',
   },
   {
@@ -59,7 +53,6 @@ export const ORGANS = [
     color: '#dca097',
     function: 'It finishes digestion and absorbs most nutrients.',
     location: 'Coiled in the middle of the abdomen.',
-    hint: 'Find the many loops inside the large intestine.',
     kind: 'Food pathway',
   },
   {
@@ -68,7 +61,6 @@ export const ORGANS = [
     color: '#b97975',
     function: 'It absorbs water and helps form solid waste.',
     location: 'Around the small intestine.',
-    hint: 'Find the wider tube around the small intestine.',
     kind: 'Food pathway',
   },
   {
@@ -77,7 +69,6 @@ export const ORGANS = [
     color: '#b56b72',
     function: 'It holds solid waste until it is ready to leave.',
     location: 'At the end of the large intestine.',
-    hint: 'Look below the large intestine, inside the pelvis.',
     kind: 'Food pathway',
   },
   {
@@ -86,7 +77,6 @@ export const ORGANS = [
     color: '#a9636c',
     function: 'This opening lets solid waste leave the body.',
     location: 'The final opening of the digestive tract.',
-    hint: 'Look at the very end, below the rectum.',
     kind: 'Food pathway',
   },
 ];

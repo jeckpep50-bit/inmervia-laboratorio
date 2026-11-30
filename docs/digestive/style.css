@@ -154,7 +154,7 @@ button:active:not(:disabled) {
 }
 .modes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 5px;
   padding: 5px;
   background: #edf0e8;
@@ -468,73 +468,6 @@ button:active:not(:disabled) {
 .status:empty {
   display: none;
 }
-.challenge {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  top: 57px;
-  z-index: 4;
-  background: #fff9e9;
-  border: 3px solid #d68528;
-  box-shadow: 0 7px 28px #65441a20;
-  border-radius: 12px;
-  padding: 17px 22px;
-  animation: arrive 0.3s ease-out;
-}
-.challenge-top {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9px;
-  letter-spacing: 1.3px;
-  color: #956326;
-  font-weight: 750;
-}
-.challenge h2 {
-  font-family: Georgia, serif;
-  font-size: clamp(25px, 3vw, 38px);
-  line-height: 1.1;
-  margin: 9px 0;
-  color: #49371b;
-  font-weight: 400;
-}
-.challenge p {
-  font-size: 12px;
-  color: #70592e;
-  margin: 8px 0 13px;
-}
-.challenge-actions {
-  display: flex;
-  gap: 9px;
-  justify-content: space-between;
-}
-.challenge-actions button {
-  background: #f0e7cf;
-  font-size: 11px;
-}
-.challenge-actions #next-question {
-  background: #6d541d;
-  color: #fff;
-}
-.challenge.correct {
-  border-color: #337b50;
-  background: #effbea;
-}
-.challenge.correct h2 {
-  color: #205c36;
-}
-.challenge.correct p {
-  color: #346b46;
-}
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(-7px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 .journey {
   position: absolute;
   top: 58px;
@@ -656,15 +589,6 @@ dialog .dialog-close {
 dialog .mr-button {
   margin-top: 12px;
 }
-body[data-mode='practice'] .library {
-  opacity: 0.55;
-}
-body[data-mode='practice'] #organ-list button {
-  cursor: default;
-}
-body[data-mode='practice'] .organ-card {
-  padding-top: 22px;
-}
 @media (min-width: 1500px) {
   .lab-shell {
     max-width: 1420px;
@@ -712,14 +636,6 @@ body[data-mode='practice'] .organ-card {
   .view-controls button {
     font-size: 10px;
     padding: 9px;
-  }
-  .challenge {
-    left: 15px;
-    right: 15px;
-    padding: 13px;
-  }
-  .challenge h2 {
-    font-size: 28px;
   }
 }
 @media (max-width: 680px) {
@@ -812,9 +728,6 @@ body[data-mode='practice'] .organ-card {
   .viewer-hint {
     font-size: 8px;
   }
-  .challenge h2 {
-    font-size: 30px;
-  }
   .how-strip {
     padding: 0 6%;
     gap: 15px;
@@ -837,9 +750,6 @@ body[data-mode='practice'] .organ-card {
     gap: 12px;
     padding: 18px 5%;
     font-size: 9px;
-  }
-  .challenge-top {
-    font-size: 8px;
   }
   #inspection-tools {
     padding-top: 12px;
@@ -909,13 +819,6 @@ body[data-mode='practice'] .organ-card {
   .journey p {
     font-size: 11px;
   }
-}
-#assessment-grade {
-  display: block;
-  font-size: 29px;
-  font-weight: 750;
-  color: #205c36;
-  margin: 14px 0;
 }
 .assembly-readout {
   position: absolute;

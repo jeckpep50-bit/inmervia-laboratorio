@@ -3,18 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ORGANS, BY_ID, JOURNEY } from './content.js';
-import {
-  makeAssessment,
-  startAssessment,
-  answerAssessment,
-  nextAssessment,
-  assessmentGrade,
-  assessmentView,
-} from './assessment.js?v=1.2.0';
-import { Manipulation, SPREAD_POSITIONS } from './manipulation.js?v=1.2.0';
-import { OrganMotion } from './organ-motion.js?v=1.2.0';
-import { DigestiveSimulation } from './simulation.js?v=1.2.0';
-import { paintControls, paintTask } from './mr-ui.js?v=1.2.0';
+import { Manipulation, SPREAD_POSITIONS } from './manipulation.js?v=1.2.1';
+import { OrganMotion } from './organ-motion.js?v=1.2.1';
+import { DigestiveSimulation } from './simulation.js?v=1.2.1';
+import { paintControls, paintTask } from './mr-ui.js?v=1.2.1';
 
 const $ = (id) => document.getElementById(id);
 const viewer = $('viewer');
@@ -64,8 +56,7 @@ let torso,
   selected = null,
   mode = 'explore',
   names = false;
-let assessment = makeAssessment(),
-  journeyIndex = 0,
+let journeyIndex = 0,
   simulation = null,
   manipulation = null,
   motion = null,
@@ -116,7 +107,7 @@ function configureDesktop() {
   actor.quaternion.identity();
   actor.scale.setScalar(1);
   camera.position.set(0.28, mode === 'explore' ? 0.54 : 0.67, mode === 'explore' ? 1.85 : 2.15);
-  controls.target.set(0, mode === 'explore' ? 0.45 : mode === 'journey' ? 0.5 : 0.62, 0);
+  controls.target.set(0, mode === 'explore' ? 0.45 : 0.5, 0);
   controls.update();
 }
 configureDesktop();
@@ -172,7 +163,7 @@ async function load() {
   try {
     const [gltf, flowPaths] = await Promise.all([
       new GLTFLoader().loadAsync('assets/digestive.glb'),
-      fetch('assets/flow-paths.json?v=1.2.0').then((r) => {
+      fetch('assets/flow-paths.json?v=1.2.1').then((r) => {
         if (!r.ok) throw new Error('Flow paths could not load');
         return r.json();
       }),
@@ -282,35 +273,26 @@ for (const o of ORGANS) {
   const b = document.createElement('button');
   b.dataset.organ = o.id;
   b.innerHTML = `<span class="dot" style="background:${o.color}"></span>${o.name}`;
-  b.onclick = () => {
-    if (mode === 'practice') return;
-    select(o.id);
-  };
+  b.onclick = () => select(o.id);
   $('organ-list').append(b);
 }
 
-function select(id, { sound = true, quiz = true, render = true } = {}) {
+function select(id, { sound = true, render = true } = {}) {
   if (!ready || !parts.has(id)) return;
   selected = id;
   const o = BY_ID[id];
-  if (mode !== 'practice') {
-    $('organ-kicker').textContent = o.kind.toUpperCase();
-    $('organ-name').textContent = o.name;
-    $('organ-function').textContent = o.function;
-    $('organ-location').textContent = o.location;
-    $('organ-dot').style.display = 'block';
-    $('organ-dot').style.background = o.color;
-  }
+  $('organ-kicker').textContent = o.kind.toUpperCase();
+  $('organ-name').textContent = o.name;
+  $('organ-function').textContent = o.function;
+  $('organ-location').textContent = o.location;
+  $('organ-dot').style.display = 'block';
+  $('organ-dot').style.background = o.color;
   $('pronounce').disabled = mode !== 'explore';
   $('inspect').disabled = mode === 'journey';
   $('selection-label-text').textContent = o.name;
   document
     .querySelectorAll('[data-organ]')
     .forEach((b) => b.classList.toggle('active', b.dataset.organ === id));
-  if (mode === 'practice' && quiz) {
-    answerAssessment(assessment, id);
-    updateChallenge({ render: false });
-  }
   if (mode === 'explore' && sound) pronounce();
   updateVisuals();
   updateInspectUI();
@@ -436,10 +418,6 @@ function toggleTorso() {
   drawPanel();
 }
 function toggleNames() {
-  if (mode === 'practice') {
-    toast('Names stay hidden during the assessment.');
-    return;
-  }
   names = !names;
   $('labels').setAttribute('aria-pressed', String(names));
   $('labels').textContent = names ? 'Aa Names on' : 'Aa Names off';
@@ -483,7 +461,7 @@ function updateVisuals() {
   }
 }
 function setMode(next) {
-  if (!['explore', 'practice', 'journey'].includes(next) || next === mode) return;
+  if (!['explore', 'journey'].includes(next) || next === mode) return;
   silence();
   motion?.reset();
   simulation?.setActive(false);
@@ -494,82 +472,23 @@ function setMode(next) {
     b.classList.toggle('active', b.dataset.mode === mode);
     b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
   });
-  $('challenge').hidden = mode !== 'practice';
   $('journey').hidden = mode !== 'journey';
   $('selection-label').hidden = true;
-  $('labels').disabled = mode === 'practice';
   $('spread').disabled = mode === 'journey';
-  document.querySelectorAll('[data-organ]').forEach((b) => (b.disabled = mode === 'practice'));
   $('pronounce').disabled = mode !== 'explore' || !selected;
-  if (mode === 'practice') {
-    assessment = makeAssessment();
-    selected = null;
-    names = false;
-    $('labels').setAttribute('aria-pressed', 'false');
-    $('labels').textContent = 'Aa Names off';
-    updateChallenge({ render: false });
-  }
+  $('inspect').disabled = mode === 'journey' || !selected;
   if (mode === 'journey') {
     simulation?.setActive(true);
     simulation?.restart();
     updateJourney();
-  }
+  } else if (selected) select(selected, { sound: false, render: false });
   if (!renderer.xr.isPresenting) configureDesktop();
-  $('stage-state').textContent =
-    mode === 'practice'
-      ? 'English anatomy assessment'
-      : mode === 'journey'
-        ? 'Digestion in motion'
-        : 'Explore in 3D';
+  $('stage-state').textContent = mode === 'journey' ? 'Digestion in motion' : 'Explore in 3D';
   updateVisuals();
   updateAssemblyUI();
   updateInspectUI();
   drawPanel();
 }
-function updateChallenge({ render = true } = {}) {
-  const view = assessmentView(assessment);
-  $('challenge').classList.toggle('correct', view.positive);
-  $('challenge-count').textContent = view.kicker;
-  $('challenge-title').textContent =
-    assessment.status === 'complete' ? 'Assessment complete' : view.heading;
-  $('challenge-message').textContent = view.body;
-  $('hint').disabled = !view.canHint;
-  $('hint').textContent = assessment.hintUsed ? 'Hint shown' : 'Show a hint';
-  $('next-question').disabled = !view.canAdvance;
-  $('next-question').textContent = view.primary;
-  $('assessment-grade').hidden = assessment.status !== 'complete';
-  $('assessment-grade').textContent =
-    assessment.status === 'complete' ? `${assessmentGrade(assessment).grade} / 10` : '';
-  if (mode === 'practice') {
-    $('organ-kicker').textContent = 'ENGLISH ANATOMY ASSESSMENT';
-    $('organ-name').textContent = assessment.status === 'complete' ? view.heading : 'Assessment';
-    $('organ-function').textContent = view.body;
-    $('organ-location').textContent = 'First answer counts · 10 questions · Grade /10';
-    $('organ-dot').style.display = 'none';
-  }
-  if (render) drawPanel();
-}
-function advanceAssessment() {
-  if (assessment.status === 'ready' || assessment.status === 'complete') {
-    startAssessment(assessment);
-    restoreAll({ refresh: false });
-  } else if (!nextAssessment(assessment)) return;
-  releaseAll();
-  selected = null;
-  document.querySelectorAll('[data-organ]').forEach((button) => button.classList.remove('active'));
-  $('inspect').disabled = true;
-  $('selection-label').hidden = true;
-  updateVisuals();
-  updateInspectUI();
-  updateAssemblyUI();
-  updateChallenge();
-}
-function hint() {
-  if (assessment.status !== 'question') return;
-  assessment.hintUsed = true;
-  updateChallenge();
-}
-
 function updateJourney() {
   if (!simulation) return;
   const state = simulation.state;
@@ -588,7 +507,7 @@ function updateJourney() {
   $('inside-view').setAttribute('aria-pressed', String(state.inside));
   $('inside-view').textContent = state.inside ? 'Inside view on' : 'Inside view off';
   if (mode !== 'journey') return;
-  if (selected !== step.id) select(step.id, { sound: false, quiz: false, render: false });
+  if (selected !== step.id) select(step.id, { sound: false, render: false });
   updateVisuals();
   drawPanel();
 }
@@ -711,26 +630,7 @@ function drawPanel() {
     chosen?.function ||
     'Point and trigger to select. Hold grip to bring an organ to your hand, move it and turn your wrist.';
   let buttons;
-  if (mode === 'practice') {
-    const view = assessmentView(assessment);
-    heading = view.heading;
-    body = view.body;
-    buttons = [
-      item('assessment-next', view.primary, view.canAdvance),
-      item('assessment-hint', 'Show a hint', view.canHint),
-      item('spread', hasDetachedParts() ? 'Assemble all organs' : 'Separate organs'),
-      item('torso', torso?.visible ? 'Hide torso' : 'Show torso'),
-      item('return', 'Return selected', !!chosen),
-    ];
-    paintTask(taskPanel, {
-      kicker: view.kicker,
-      heading: view.heading,
-      body: view.body,
-      solved: view.positive,
-      hover: hoveredButton,
-      buttons: buttons.slice(0, 2),
-    });
-  } else if (mode === 'journey') {
+  if (mode === 'journey') {
     heading = JOURNEY[journeyIndex].title;
     body = `${state?.speed || 1}× speed · ${Math.floor(state?.time || 0)} / ${state?.total || 75} s. Yellow: food / nutrients. Green: bile. Blue: juices / water.`;
     buttons = [
@@ -786,8 +686,6 @@ const MR_ACTIONS = {
   spread: toggleSpread,
   names: toggleNames,
   hear: pronounce,
-  'assessment-hint': hint,
-  'assessment-next': advanceAssessment,
   pause: () => simulation?.toggle(),
   restart: () => simulation?.restart(),
   'back-stage': () => stepJourney(-1),
@@ -806,7 +704,7 @@ const MR_ACTIONS = {
   exit: () => renderer.xr.getSession()?.end(),
 };
 function dispatchMR(id) {
-  if (['explore', 'practice', 'journey'].includes(id)) setMode(id);
+  if (['explore', 'journey'].includes(id)) setMode(id);
   else MR_ACTIONS[id]?.();
   drawPanel();
 }
@@ -860,7 +758,7 @@ function grab(index) {
   const hit = organHit(xrRay(controllers[index]));
   if (!hit) return;
   const part = hit.object.userData.organRoot;
-  select(part.userData.id, { sound: false, quiz: false });
+  select(part.userData.id, { sound: false });
   manipulation.pickup(
     part,
     grips[index],
@@ -912,10 +810,7 @@ for (let i = 0; i < 2; i++) {
   c.addEventListener('selectstart', () => {
     const ray = xrRay(c);
     if (panelClick(ray)) return;
-    if (holds.has(i)) {
-      if (mode === 'practice') select(holds.get(i).userData.id, { sound: false });
-      return;
-    }
+    if (holds.has(i)) return;
     const hit = organHit(ray);
     if (hit) select(hit.object.userData.organRoot.userData.id);
   });
@@ -1019,7 +914,7 @@ function placeMR() {
 }
 function updateXR(dt) {
   if (needsPlacement) placeMR();
-  taskPanel.mesh.visible = mode === 'practice' || mode === 'journey';
+  taskPanel.mesh.visible = mode === 'journey';
   // Keep the written task conspicuous above the model as the learner turns.
   if (taskPanel.mesh.visible) {
     const view = renderer.xr.getCamera(),
@@ -1080,8 +975,6 @@ $('torso').onclick = toggleTorso;
 $('labels').onclick = toggleNames;
 $('spread').onclick = toggleSpread;
 $('reset').onclick = resetBody;
-$('hint').onclick = hint;
-$('next-question').onclick = advanceAssessment;
 $('journey-back').onclick = () => stepJourney(-1);
 $('journey-next').onclick = () => stepJourney(1);
 $('journey-play').onclick = () => {
@@ -1113,7 +1006,7 @@ renderer.setAnimationLoop(() => {
   updateJourneyAnimation(dt);
   for (const [id, label] of labels) {
     const part = parts.get(id);
-    label.visible = ready && names && mode !== 'practice';
+    label.visible = ready && names;
     if (label.visible) {
       const box = new THREE.Box3().setFromObject(part),
         p = box.getCenter(new THREE.Vector3());
@@ -1141,9 +1034,6 @@ window.digestive = {
   },
   get selected() {
     return selected;
-  },
-  get assessment() {
-    return assessment;
   },
   get manipulation() {
     return manipulation;
@@ -1195,8 +1085,6 @@ window.digestive = {
   toggleSpread,
   toggleNames,
   toggleTorso,
-  advanceAssessment,
-  hint,
   grab,
   drop,
   rotateSelected,

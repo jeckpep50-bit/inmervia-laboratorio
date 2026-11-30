@@ -314,87 +314,17 @@ try {
         () => document.querySelector('#assembly-status').textContent === '10 / 10 organs in place',
       ),
     );
-    await click('practice');
     ok(
-      hand + ': assessment waits for Start in MR',
-      await page.evaluate(() => window.digestive.assessment.status === 'ready'),
-    );
-    await click('assessment-next', 'taskPanel');
-    ok(
-      hand + ': Start opens question one',
-      await page.evaluate(
-        () =>
-          window.digestive.assessment.index === 0 &&
-          window.digestive.assessment.status === 'question',
-      ),
-    );
-    ok(
-      hand + ': Next is disabled before an answer',
-      await page.evaluate(
-        () => !window.digestive.taskPanel.buttons.find((b) => b.id === 'assessment-next').enabled,
-      ),
-    );
-    await click('spread');
-    for (let i = 0; i < 10; i++) {
-      const target = await page.evaluate(
-        () => window.digestive.assessment.order[window.digestive.assessment.index],
-      );
-      const response = i < 7 ? target : target === 'mouth' ? 'liver' : 'mouth';
-      await aimOrgan(response);
-      if (i === 0) {
-        await press('squeeze');
-        await page.waitForFunction(
-          () =>
-            window.digestive.holds.size === 1 &&
-            window.digestive.manipulation.transitions.size === 0,
+      hand + ': only Explore and Simulation tabs remain in MR',
+      await page.evaluate(() => {
+        const d = window.digestive;
+        return (
+          d.panel.buttons.some((b) => b.id === 'explore') &&
+          d.panel.buttons.some((b) => b.id === 'journey') &&
+          !d.panel.buttons.some((b) => /practice|assessment/.test(b.id)) &&
+          !d.taskPanel.mesh.visible
         );
-        ok(
-          hand + ': gripping alone does not grade an answer',
-          await page.evaluate(() => window.digestive.assessment.answers.length === 0),
-        );
-      }
-      await tap('trigger');
-      ok(
-        hand + ': question ' + (i + 1) + ' accepts one response',
-        await page.evaluate(
-          (i) =>
-            window.digestive.assessment.status === 'answered' &&
-            window.digestive.assessment.answers.length === i + 1,
-          i,
-        ),
-      );
-      if (i === 0) {
-        await tap('trigger');
-        ok(
-          hand + ': repeated trigger cannot change the answer',
-          await page.evaluate(() => window.digestive.assessment.answers.length === 1),
-        );
-        await press('squeeze', 0);
-      }
-      await tap(hand === 'right' ? 'a-button' : 'x-button');
-      await click('assessment-next', i % 2 ? 'panel' : 'taskPanel');
-    }
-    ok(
-      hand + ': Finish displays the correct 7/10 grade',
-      await page.evaluate(
-        () =>
-          window.digestive.assessment.status === 'complete' &&
-          document.querySelector('#assessment-grade').textContent === '7 / 10',
-      ),
-    );
-    ok(
-      hand + ': assessment remains silent',
-      await page.evaluate(() => !window.digestive.audioPlaying),
-    );
-    await page.screenshot({ path: `assets/review/digestive-mr-grade-${hand}.png`, fullPage: true });
-    await click('assessment-next');
-    ok(
-      hand + ': Start again clears the completed attempt',
-      await page.evaluate(
-        () =>
-          window.digestive.assessment.status === 'question' &&
-          window.digestive.assessment.answers.length === 0,
-      ),
+      }),
     );
     await click('journey');
     ok(

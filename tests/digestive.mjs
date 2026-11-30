@@ -121,71 +121,21 @@ try {
     ),
   );
   await page.locator('#reset').click();
-  await page.locator('[data-mode="practice"]').click();
   ok(
-    'Assessment waits for an explicit start',
-    await page.evaluate(() => window.digestive.assessment.status === 'ready'),
-  );
-  ok('Start assessment button is enabled', await page.locator('#next-question').isEnabled());
-  await page.locator('#next-question').click();
-  ok(
-    'Assessment starts on the first question',
+    'Only Explore and Simulation activities remain',
     await page.evaluate(
       () =>
-        window.digestive.assessment.index === 0 &&
-        window.digestive.assessment.status === 'question',
+        [...document.querySelectorAll('[data-mode]')].map((b) => b.dataset.mode).join(',') ===
+        'explore,journey',
     ),
   );
-  ok('Unanswered question cannot advance', await page.locator('#next-question').isDisabled());
   ok(
-    'Assessment hides labels and name library',
-    (await page.locator('#labels').isDisabled()) &&
-      (await page.locator('[data-organ="liver"]').isDisabled()),
-  );
-  await page.locator('#hint').click();
-  ok('Assessment hint is written', await page.evaluate(() => window.digestive.assessment.hintUsed));
-  for (let i = 0; i < 10; i++) {
-    const target = await page.evaluate(
-      () => window.digestive.assessment.order[window.digestive.assessment.index],
-    );
-    const response = i < 7 ? target : target === 'mouth' ? 'liver' : 'mouth';
-    await page.evaluate((id) => window.digestive.select(id), response);
-    ok(
-      'Answered question can advance ' + (i + 1),
-      await page.locator('#next-question').isEnabled(),
-    );
-    await page.evaluate((id) => window.digestive.select(id), target);
-    ok(
-      'First answer is locked ' + (i + 1),
-      await page.evaluate((i) => window.digestive.assessment.answers.length === i + 1, i),
-    );
-    if (i === 9)
-      ok(
-        'Final button finishes the assessment',
-        (await page.locator('#next-question').textContent()) === 'Finish assessment',
-      );
-    await page.locator('#next-question').click();
-  }
-  ok(
-    'Seven correct first answers produce grade 7/10',
-    (await page.locator('#assessment-grade').textContent()).trim() === '7 / 10',
-  );
-  ok('Final grade is visible', await page.locator('#assessment-grade').isVisible());
-  ok(
-    'Assessment is complete and silent',
-    await page.evaluate(
-      () => window.digestive.assessment.status === 'complete' && !window.digestive.audioPlaying,
-    ),
-  );
-  await page.screenshot({ path: 'assets/review/digestive-assessment-grade.png', fullPage: true });
-  await page.locator('#next-question').click();
-  ok(
-    'Start again clears the previous answers and grade',
+    'Practice interface and grading state are completely removed',
     await page.evaluate(
       () =>
-        window.digestive.assessment.status === 'question' &&
-        window.digestive.assessment.answers.length === 0 &&
-        document.querySelector('#assessment-grade').hidden,
+        !document.querySelector('#challenge, #assessment-grade, #next-question') &&
+        !('assessment' in window.digestive) &&
+        !('advanceAssessment' in window.digestive),
     ),
   );
   await page.locator('[data-mode="journey"]').click();
@@ -374,8 +324,6 @@ try {
   ok('Rendering budget below 200k triangles', stats.triangles < 200000);
   ok('Rendering budget below 60 draw calls', stats.drawCalls < 60);
   await page.screenshot({ path: 'assets/review/digestive-desktop.png', fullPage: true });
-  await page.locator('[data-mode="practice"]').click();
-  await page.screenshot({ path: 'assets/review/digestive-practice.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: 'assets/review/digestive-mobile.png', fullPage: true });
   ok(

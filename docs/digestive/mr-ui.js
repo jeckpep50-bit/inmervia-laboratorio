@@ -47,14 +47,14 @@ export function paintControls(panel, view) {
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 40px Arial';
   ctx.fillText('Digestive system', 30, 98);
-  for (const [i, mode] of ['explore', 'practice', 'journey'].entries())
+  for (const [i, mode] of ['explore', 'journey'].entries())
     button(
       panel,
       ctx,
-      { id: mode, label: ['Explore', 'Assessment', 'Simulation'][i], active: view.mode === mode },
-      25 + i * 285,
+      { id: mode, label: ['Explore', 'Simulation'][i], active: view.mode === mode },
+      30 + i * 440,
       145,
-      270,
+      400,
       75,
       view.hover,
     );
@@ -98,9 +98,9 @@ export function paintTask(panel, view) {
   panel.signature = signature;
   const ctx = panel.canvas.getContext('2d');
   panel.buttons = [];
-  ctx.fillStyle = view.solved ? '#e9f8e5' : '#fff6d9';
+  ctx.fillStyle = '#fff6d9';
   ctx.fillRect(0, 0, 1200, 450);
-  ctx.strokeStyle = view.solved ? '#367950' : '#ce8d27';
+  ctx.strokeStyle = '#ce8d27';
   ctx.lineWidth = 10;
   ctx.strokeRect(5, 5, 1190, 440);
   ctx.fillStyle = '#775925';
