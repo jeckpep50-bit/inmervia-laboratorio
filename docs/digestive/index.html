@@ -10,7 +10,7 @@
       content="Pick up, turn and explore the human digestive organs. Learn their English names in 3D and mixed reality."
     />
     <link rel="icon" href="../favicon.svg" />
-    <link rel="stylesheet" href="style.css?v=1.2.1" />
+    <link rel="stylesheet" href="style.css?v=1.3.0" />
     <script type="importmap">
       {
         "imports": {
@@ -134,14 +134,54 @@
                   <option value="1.5">1.5×</option>
                   <option value="2">2×</option>
                 </select></label
-              ><button id="inside-view" aria-pressed="true">Inside view on</button>
+              ><button id="inside-view" aria-pressed="true">See through organs: on</button>
             </div>
             <div class="simulation-key">
               <span class="food-key">● Food / nutrients</span><span class="bile-key">● Bile</span
               ><span class="water-key">● Juices / water</span>
             </div>
+            <button id="enter-inside" class="inside-entry" disabled>
+              <span>YOU ARE THE FOOD</span><strong>Travel inside <b>↗</b></strong
+              ><small>Mouth · Esophagus · Stomach</small>
+            </button>
             <small>Teaching simulation: motion, flow and timing are simplified.</small>
           </div>
+          <section id="interior-hud" hidden aria-label="Immersive food journey">
+            <div class="interior-top">
+              <span>INMERVIA / FROM WITHIN</span><button id="interior-exit">← Outside view</button>
+            </div>
+            <div class="interior-story" aria-live="polite" aria-atomic="true">
+              <span id="interior-kicker">YOU ARE THE FOOD</span>
+              <h2 id="interior-name">Mouth</h2>
+              <p id="interior-verb">Chew & soften</p>
+              <p id="interior-text"></p>
+            </div>
+            <div class="interior-mark"><span>360°</span><small>LOOK AROUND</small></div>
+            <div class="interior-bottom">
+              <nav class="interior-stops" aria-label="Journey stops">
+                <button data-stop="0">Mouth</button><i>→</i><button data-stop="1">Esophagus</button
+                ><i>→</i><button data-stop="2">Stomach</button
+                ><output id="interior-step">1 / 3</output>
+              </nav>
+              <p id="interior-look"></p>
+              <progress
+                id="interior-progress"
+                max="1"
+                value="0"
+                aria-label="Travel through this organ"
+              ></progress>
+              <div class="interior-actions">
+                <button id="interior-back">← Previous</button
+                ><button id="interior-play">Start moving</button
+                ><button id="interior-next">Next: Esophagus →</button
+                ><button id="interior-restart" aria-label="Restart the journey">↺</button>
+              </div>
+              <small
+                >Drag to look around · Space to pause · Magnified teaching view · Timing is
+                shortened</small
+              >
+            </div>
+          </section>
           <div id="selection-label" class="selection-label" hidden>
             <span id="selection-label-text"></span>
           </div>
@@ -207,13 +247,16 @@
       <h3>Digestive simulation</h3>
       <p>
         See food move from the mouth to the anus. Watch contractions, digestive fluids and
-        absorption. Use Play/Pause, Restart, the stage buttons and Speed in the 3D panel. Inside
-        view makes the process visible through the organ walls. Motion and timing are simplified for
-        learning.
+        absorption. Use Play/Pause, Restart, the stage buttons and Speed in the 3D panel. See
+        through organs makes the process visible through the organ walls. Choose Travel inside to
+        become a food fragment and visit the mouth, esophagus and stomach. Use Start moving or Pause
+        travel, Next and Previous to explore. On Quest you can enter an immersive journey, look
+        around freely, use A/X to pause travel, and choose Back to outside view to return. Motion
+        and timing are simplified for learning.
       </p>
       <p>Quest 2 shows your room in grayscale, with the virtual organs in color.</p>
       <button id="help-done" class="mr-button">Let's explore →</button>
     </dialog>
-    <script type="module" src="app.js?v=1.2.1"></script>
+    <script type="module" src="app.js?v=1.3.0"></script>
   </body>
 </html>

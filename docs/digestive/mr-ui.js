@@ -78,7 +78,16 @@ export function paintControls(panel, view) {
     30,
     2,
   );
-  button(panel, ctx, { id: 'reset', label: 'Reset / place body' }, 30, 1150, 400, 67, view.hover);
+  button(
+    panel,
+    ctx,
+    { id: 'reset', label: view.interior ? 'Restart journey' : 'Reset / place body' },
+    30,
+    1150,
+    400,
+    67,
+    view.hover,
+  );
   button(
     panel,
     ctx,
@@ -89,7 +98,16 @@ export function paintControls(panel, view) {
     67,
     view.hover,
   );
-  button(panel, ctx, { id: 'exit', label: 'Exit mixed reality' }, 30, 1240, 840, 58, view.hover);
+  button(
+    panel,
+    ctx,
+    { id: 'exit', label: view.interior ? 'Exit immersive view' : 'Exit mixed reality' },
+    30,
+    1240,
+    840,
+    58,
+    view.hover,
+  );
   panel.texture.needsUpdate = true;
 }
 export function paintTask(panel, view) {

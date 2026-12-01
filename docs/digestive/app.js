@@ -3,10 +3,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ORGANS, BY_ID, JOURNEY } from './content.js';
-import { Manipulation, SPREAD_POSITIONS } from './manipulation.js?v=1.2.1';
-import { OrganMotion } from './organ-motion.js?v=1.2.1';
-import { DigestiveSimulation } from './simulation.js?v=1.2.1';
-import { paintControls, paintTask } from './mr-ui.js?v=1.2.1';
+import { Manipulation, SPREAD_POSITIONS } from './manipulation.js?v=1.3.0';
+import { OrganMotion } from './organ-motion.js?v=1.3.0';
+import { DigestiveSimulation } from './simulation.js?v=1.3.0';
+import { paintControls, paintTask } from './mr-ui.js?v=1.3.0';
+import { InteriorJourney } from './interior-journey.js?v=1.3.0';
 
 const $ = (id) => document.getElementById(id);
 const viewer = $('viewer');
@@ -24,7 +25,11 @@ renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 viewer.append(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(35, 1, 0.025, 40);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.025, 60);
+const xrRig = new THREE.Group();
+xrRig.name = 'Tracked viewer rig';
+scene.add(xrRig);
+xrRig.add(camera);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.minDistance = 0.35;
@@ -102,6 +107,168 @@ function toast(message) {
     drawPanel();
   }, 5000);
 }
+let interior = null,
+  xrOrigin = null,
+  lookDrag = null,
+  lookYaw = 0,
+  lookPitch = 0;
+let placementDelay = 0;
+const externalLights = scene.children.filter((child) => child.isLight);
+const fadeMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(0.18, 16, 12),
+  new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    side: THREE.BackSide,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+    depthWrite: false,
+  }),
+);
+fadeMesh.name = 'Comfort transition';
+fadeMesh.renderOrder = 1000;
+fadeMesh.visible = false;
+camera.add(fadeMesh);
+function updateXRLabel() {
+  $('enter-mr').textContent = renderer.xr.isPresenting
+    ? 'Exit immersive view'
+    : interior?.active
+      ? 'Enter immersive journey ↗'
+      : 'Enter mixed reality ↗';
+}
+function openInterior() {
+  if (!ready || interior?.active) return;
+  if (mode !== 'journey') setMode('journey');
+  if (!interior) {
+    interior = new InteriorJourney(updateInteriorUI);
+    scene.add(interior.group);
+  }
+  silence();
+  releaseAll();
+  motion?.reset();
+  simulation.running = false;
+  simulation.setActive(false);
+  actor.visible = false;
+  scene.environment = null;
+  scene.background = new THREE.Color(0x190d0b);
+  scene.fog = new THREE.FogExp2(0x190d0b, 0.046);
+  externalLights.forEach((light) => (light.visible = false));
+  controls.enabled = false;
+  lookYaw = lookPitch = 0;
+  document.body.dataset.view = 'interior';
+  $('journey').hidden = true;
+  $('interior-hud').hidden = false;
+  camera.fov = 68;
+  camera.updateProjectionMatrix();
+  interior.open();
+  fadeMesh.visible = true;
+  fadeMesh.material.opacity = 1;
+  if (renderer.xr.isPresenting) beginInteriorXR();
+  else {
+    camera.position.copy(interior.position);
+    camera.rotation.set(0, 0, 0);
+  }
+  updateXRLabel();
+  updateInteriorUI();
+}
+function beginInteriorXR() {
+  // The tracked pose remains in metres. Translate its parent, never the XR eyes.
+  const view = renderer.xr.getCamera();
+  positionPanels();
+  xrOrigin = xrRig.worldToLocal(view.getWorldPosition(new THREE.Vector3()));
+  const q = view.getWorldQuaternion(new THREE.Quaternion());
+  const yaw = new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
+  xrRig.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
+  moveInteriorRig();
+}
+function moveInteriorRig() {
+  if (!xrOrigin) return;
+  const origin = xrOrigin.clone().applyQuaternion(xrRig.quaternion);
+  xrRig.position.copy(interior.position).sub(origin);
+  xrRig.updateMatrixWorld(true);
+}
+function closeInterior() {
+  if (!interior?.active) return;
+  interior.close();
+  xrOrigin = null;
+  lookDrag = null;
+  xrRig.position.set(0, 0, 0);
+  xrRig.quaternion.identity();
+  xrRig.updateMatrixWorld(true);
+  fadeMesh.visible = false;
+  fadeMesh.material.opacity = 0;
+  actor.visible = true;
+  scene.environment = env.texture;
+  scene.background = null;
+  scene.fog = null;
+  externalLights.forEach((light) => (light.visible = true));
+  document.body.dataset.view = 'external';
+  $('interior-hud').hidden = true;
+  $('journey').hidden = mode !== 'journey';
+  camera.fov = 35;
+  camera.updateProjectionMatrix();
+  simulation?.setActive(mode === 'journey');
+  if (renderer.xr.isPresenting) {
+    if (renderer.xr.getSession().environmentBlendMode === 'opaque') {
+      renderer.xr
+        .getSession()
+        .end()
+        .catch(() => toast('Use the headset menu to leave immersive view.'));
+    } else {
+      needsPlacement = true;
+      placementDelay = 1;
+    }
+  } else {
+    configureDesktop();
+    controls.enabled = true;
+  }
+  updateXRLabel();
+  updateAssemblyUI();
+  drawPanel();
+}
+function updateInteriorUI() {
+  if (!interior?.active) return;
+  const s = interior.state;
+  $('interior-kicker').textContent = s.finished ? 'FIRST JOURNEY COMPLETE' : 'YOU ARE THE FOOD';
+  $('interior-name').textContent = s.finished ? 'From a bite to a mixture.' : s.name;
+  $('interior-verb').textContent = s.finished ? 'Next: the small intestine' : s.verb;
+  $('interior-text').textContent = s.finished
+    ? 'The journey continues in the small intestine. Return to the outside view to follow digestion and absorption.'
+    : s.text;
+  $('interior-look').textContent = s.look;
+  $('interior-progress').value = s.progress;
+  $('interior-play').textContent = s.finished
+    ? 'Restart journey'
+    : s.running
+      ? 'Pause travel'
+      : s.progress === 1
+        ? 'Replay this stop'
+        : 'Start moving';
+  $('interior-play').disabled = s.transitioning;
+  $('interior-back').disabled = !s.canBack;
+  $('interior-next').disabled = s.transitioning;
+  $('interior-next').textContent = s.next;
+  $('interior-step').textContent = `${s.index + 1} / 3`;
+  document.querySelectorAll('[data-stop]').forEach((button) => {
+    button.classList.toggle('active', Number(button.dataset.stop) === s.index);
+    button.setAttribute('aria-pressed', String(Number(button.dataset.stop) === s.index));
+    button.disabled = s.transitioning;
+  });
+  drawPanel();
+}
+function interiorNext() {
+  if (interior?.finished) closeInterior();
+  else interior?.next();
+}
+function updateInterior(dt) {
+  if (!interior?.active) return;
+  interior.update(dt);
+  fadeMesh.visible = interior.fade > 0;
+  fadeMesh.material.opacity = interior.fade;
+  if (renderer.xr.isPresenting) moveInteriorRig();
+  else camera.position.copy(interior.position);
+}
+
 function configureDesktop() {
   actor.position.set(0, 0, 0);
   actor.quaternion.identity();
@@ -163,7 +330,7 @@ async function load() {
   try {
     const [gltf, flowPaths] = await Promise.all([
       new GLTFLoader().loadAsync('assets/digestive.glb'),
-      fetch('assets/flow-paths.json?v=1.2.1').then((r) => {
+      fetch('assets/flow-paths.json?v=1.3.0').then((r) => {
         if (!r.ok) throw new Error('Flow paths could not load');
         return r.json();
       }),
@@ -257,10 +424,12 @@ async function load() {
       },
     );
     ready = true;
+    $('enter-inside').disabled = false;
     $('load-state').hidden = true;
     updateVisuals();
     updateAssemblyUI();
     drawPanel();
+    if (new URLSearchParams(location.search).get('view') === 'inside') openInterior();
   } catch (error) {
     console.error(error);
     $('load-message').textContent =
@@ -278,7 +447,7 @@ for (const o of ORGANS) {
 }
 
 function select(id, { sound = true, render = true } = {}) {
-  if (!ready || !parts.has(id)) return;
+  if (!ready || interior?.active || !parts.has(id)) return;
   selected = id;
   const o = BY_ID[id];
   $('organ-kicker').textContent = o.kind.toUpperCase();
@@ -305,7 +474,7 @@ function release(part) {
 function releaseAll() {
   for (const part of [...holds.values()]) release(part);
   desktopDrag = null;
-  controls.enabled = !renderer.xr.isPresenting;
+  controls.enabled = !renderer.xr.isPresenting && !interior?.active;
 }
 function hasDetachedParts() {
   return [...parts.values()].some((part) => !part.userData.assembled);
@@ -461,6 +630,7 @@ function updateVisuals() {
   }
 }
 function setMode(next) {
+  if (interior?.active) closeInterior();
   if (!['explore', 'journey'].includes(next) || next === mode) return;
   silence();
   motion?.reset();
@@ -505,7 +675,9 @@ function updateJourney() {
   $('journey-speed').value = state.speed;
   $('journey-clock').textContent = `${Math.floor(state.time)} / ${state.total} s · ${state.speed}×`;
   $('inside-view').setAttribute('aria-pressed', String(state.inside));
-  $('inside-view').textContent = state.inside ? 'Inside view on' : 'Inside view off';
+  $('inside-view').textContent = state.inside
+    ? 'See through organs: on'
+    : 'See through organs: off';
   if (mode !== 'journey') return;
   if (selected !== step.id) select(step.id, { sound: false, render: false });
   updateVisuals();
@@ -515,7 +687,7 @@ function stepJourney(delta) {
   if (simulation) simulation.setStage(simulation.state.stage + delta);
 }
 function updateJourneyAnimation(dt) {
-  if (mode === 'journey' && ready) simulation?.update(dt);
+  if (mode === 'journey' && ready && !interior?.active) simulation?.update(dt);
 }
 
 function pointerRay(e) {
@@ -525,12 +697,18 @@ function pointerRay(e) {
   return raycaster;
 }
 function organHit(ray) {
+  if (interior?.active) return null;
   return ray
     .intersectObjects(pickables, false)
     .find((h) => h.object.visible && h.object.userData.organRoot?.visible);
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || !ready || renderer.xr.isPresenting) return;
+  if (interior?.active) {
+    lookDrag = { x: e.clientX, y: e.clientY, yaw: lookYaw, pitch: lookPitch };
+    renderer.domElement.setPointerCapture(e.pointerId);
+    return;
+  }
   mouseDown = { x: e.clientX, y: e.clientY, id: e.pointerId };
   const ray = pointerRay(e),
     hit = organHit(ray);
@@ -554,6 +732,18 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (!ready || renderer.xr.isPresenting) return;
+  if (interior?.active) {
+    if (lookDrag) {
+      lookYaw = lookDrag.yaw - (e.clientX - lookDrag.x) * 0.0035;
+      lookPitch = THREE.MathUtils.clamp(
+        lookDrag.pitch - (e.clientY - lookDrag.y) * 0.0035,
+        -1.1,
+        1.1,
+      );
+      camera.quaternion.setFromEuler(new THREE.Euler(lookPitch, lookYaw, 0, 'YXZ'));
+    }
+    return;
+  }
   const ray = pointerRay(e);
   if (desktopDrag) {
     const point = ray.ray.intersectPlane(desktopDrag.plane, new THREE.Vector3());
@@ -573,6 +763,10 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   }
 });
 function pointerUp(e) {
+  if (interior?.active) {
+    lookDrag = null;
+    return;
+  }
   if (!mouseDown) return;
   const moved = Math.hypot(e.clientX - mouseDown.x, e.clientY - mouseDown.y);
   if (!desktopDrag && moved < 6) {
@@ -589,9 +783,10 @@ function pointerUp(e) {
 }
 renderer.domElement.addEventListener('pointerup', pointerUp);
 renderer.domElement.addEventListener('pointercancel', () => {
+  lookDrag = null;
   desktopDrag = null;
   mouseDown = null;
-  controls.enabled = !renderer.xr.isPresenting;
+  controls.enabled = !renderer.xr.isPresenting && !interior?.active;
 });
 function trySnap(part, index = null) {
   return manipulation.trySnap(part, index);
@@ -616,7 +811,7 @@ function canvasPanel(width, height, meters) {
   );
   mesh.renderOrder = 50;
   mesh.visible = false;
-  scene.add(mesh);
+  xrRig.add(mesh);
   return { canvas, texture, mesh, buttons: [], width, height };
 }
 const panel = canvasPanel(900, 1320, 0.58),
@@ -630,7 +825,32 @@ function drawPanel() {
     chosen?.function ||
     'Point and trigger to select. Hold grip to bring an organ to your hand, move it and turn your wrist.';
   let buttons;
-  if (mode === 'journey') {
+  if (interior?.active) {
+    const stop = interior.state;
+    heading = stop.finished ? 'First journey complete' : stop.name + ' · ' + stop.verb;
+    body = stop.finished
+      ? 'Next: the small intestine. Follow the rest in the outside view.'
+      : stop.text;
+    buttons = [
+      item(
+        'travel-play',
+        stop.finished ? 'Restart journey' : stop.running ? 'Pause travel' : 'Start moving',
+        !stop.transitioning,
+      ),
+      item('travel-next', stop.next, !stop.transitioning),
+      item('travel-back', 'Previous stop', stop.canBack),
+      item('travel-restart', 'Restart journey', !stop.transitioning),
+      item('travel-exit', 'Back to outside view'),
+    ];
+    paintTask(taskPanel, {
+      kicker: stop.finished ? 'FIRST JOURNEY COMPLETE' : `YOU ARE THE FOOD · ${stop.index + 1} / 3`,
+      heading: stop.finished ? 'From a bite to a mixture.' : stop.name,
+      body,
+      progress: stop.progress,
+      hover: hoveredButton,
+      buttons: buttons.slice(0, 2),
+    });
+  } else if (mode === 'journey') {
     heading = JOURNEY[journeyIndex].title;
     body = `${state?.speed || 1}× speed · ${Math.floor(state?.time || 0)} / ${state?.total || 75} s. Yellow: food / nutrients. Green: bile. Blue: juices / water.`;
     buttons = [
@@ -646,7 +866,8 @@ function drawPanel() {
       item('back-stage', 'Previous stage', journeyIndex > 0),
       item('next-stage', 'Next stage', journeyIndex < 7),
       item('speed', `Speed: ${state?.speed || 1}×`),
-      item('inside', state?.inside ? 'Inside view on' : 'Inside view off'),
+      item('inside', state?.inside ? 'See through organs: on' : 'See through organs: off'),
+      item('travel-enter', 'Travel inside →'),
       item('names', names ? 'Hide names' : 'Show names'),
       item('rewind', 'Back 5 seconds', (state?.time || 0) > 0),
       item('forward', 'Forward 5 seconds', !state?.complete),
@@ -672,14 +893,34 @@ function drawPanel() {
       item('hear', 'Hear the name', !!chosen),
     ];
   }
-  paintControls(panel, { mode, heading, body, buttons, notice: xrNotice, hover: hoveredButton });
+  paintControls(panel, {
+    interior: !!interior?.active,
+    mode,
+    heading,
+    body,
+    buttons,
+    notice:
+      xrNotice ||
+      (interior?.active ? 'Trigger: choose · A/X: pause travel · B/Y: recall controls' : ''),
+    hover: hoveredButton,
+  });
 }
 function resetBody() {
+  if (interior?.active) {
+    interior.restart();
+    return;
+  }
   restoreAll();
   if (renderer.xr.isPresenting) needsPlacement = true;
   else configureDesktop();
 }
 const MR_ACTIONS = {
+  'travel-enter': openInterior,
+  'travel-play': () => interior?.toggle(),
+  'travel-next': interiorNext,
+  'travel-back': () => interior?.previous(),
+  'travel-restart': () => interior?.restart(),
+  'travel-exit': closeInterior,
   inspect,
   return: () => selected && restore(selected),
   torso: toggleTorso,
@@ -712,15 +953,20 @@ function dispatchMR(id) {
 function positionPanels() {
   const view = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
     q = view.getWorldQuaternion(new THREE.Quaternion()),
-    pos = view.getWorldPosition(new THREE.Vector3());
+    pos = view.getWorldPosition(new THREE.Vector3()),
+    localQ = xrRig.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q);
   panel.mesh.position.copy(
-    new THREE.Vector3(activeHand === 'left' ? -0.67 : 0.67, -0.09, -1.18)
-      .applyQuaternion(q)
-      .add(pos),
+    xrRig.worldToLocal(
+      new THREE.Vector3(activeHand === 'left' ? -0.67 : 0.67, -0.09, -1.18)
+        .applyQuaternion(q)
+        .add(pos),
+    ),
   );
-  panel.mesh.quaternion.copy(q);
-  taskPanel.mesh.position.copy(new THREE.Vector3(0, 0.39, -1.5).applyQuaternion(q).add(pos));
-  taskPanel.mesh.quaternion.copy(q);
+  panel.mesh.quaternion.copy(localQ);
+  taskPanel.mesh.position.copy(
+    xrRig.worldToLocal(new THREE.Vector3(0, 0.39, -1.5).applyQuaternion(q).add(pos)),
+  );
+  taskPanel.mesh.quaternion.copy(localQ);
 }
 function xrRay(controller) {
   controller.updateWorldMatrix(true, false);
@@ -785,7 +1031,7 @@ for (let i = 0; i < 2; i++) {
     g = renderer.xr.getControllerGrip(i);
   controllers.push(c);
   grips.push(g);
-  scene.add(c, g);
+  xrRig.add(c, g);
   const line = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]),
     new THREE.LineBasicMaterial({ color: 0x61d7c7, transparent: true, opacity: 0.8 }),
@@ -842,7 +1088,14 @@ async function enterMR() {
     return;
   }
   try {
-    const session = await navigator.xr.requestSession('immersive-ar', {
+    const sessionMode = interior?.active ? 'immersive-vr' : 'immersive-ar';
+    if (!(await navigator.xr.isSessionSupported(sessionMode))) {
+      toast(
+        'This browser does not support this immersive view. Open it directly in Meta Quest Browser.',
+      );
+      return;
+    }
+    const session = await navigator.xr.requestSession(sessionMode, {
       requiredFeatures: ['local-floor'],
     });
     try {
@@ -868,12 +1121,16 @@ renderer.xr.addEventListener('sessionstart', () => {
   needsPlacement = true;
   panel.mesh.visible = true;
   taskPanel.mesh.visible = mode !== 'explore';
-  $('enter-mr').textContent = 'Exit mixed reality';
+  updateXRLabel();
   const session = renderer.xr.getSession();
   session.addEventListener('visibilitychange', () => {
     if (session.visibilityState === 'visible') return;
     silence();
     releaseAll();
+    if (interior?.active) {
+      interior.running = false;
+      updateInteriorUI();
+    }
     if (simulation) {
       simulation.running = false;
       updateJourney();
@@ -890,12 +1147,31 @@ renderer.xr.addEventListener('sessionend', () => {
   restoreAll();
   panel.mesh.visible = false;
   taskPanel.mesh.visible = false;
-  controls.enabled = true;
-  configureDesktop();
-  $('enter-mr').textContent = 'Enter mixed reality ↗';
+  xrOrigin = null;
+  xrRig.position.set(0, 0, 0);
+  xrRig.quaternion.identity();
+  if (interior?.active) {
+    interior.running = false;
+    controls.enabled = false;
+    camera.position.copy(interior.position);
+    camera.rotation.set(0, 0, 0);
+    camera.fov = 68;
+    camera.updateProjectionMatrix();
+    updateInteriorUI();
+  } else {
+    controls.enabled = true;
+    configureDesktop();
+  }
+  updateXRLabel();
   for (const c of controllers) c.userData.cursor.visible = false;
 });
 function placeMR() {
+  if (interior?.active) {
+    if (!xrOrigin) beginInteriorXR();
+    needsPlacement = false;
+    drawPanel();
+    return;
+  }
   const view = renderer.xr.getCamera(),
     pos = view.getWorldPosition(new THREE.Vector3()),
     forward = new THREE.Vector3(0, 0, -1).applyQuaternion(
@@ -913,16 +1189,20 @@ function placeMR() {
   drawPanel();
 }
 function updateXR(dt) {
-  if (needsPlacement) placeMR();
+  if (needsPlacement) {
+    if (placementDelay > 0) placementDelay--;
+    else placeMR();
+  }
   taskPanel.mesh.visible = mode === 'journey';
   // Keep the written task conspicuous above the model as the learner turns.
   if (taskPanel.mesh.visible) {
     const view = renderer.xr.getCamera(),
       q = view.getWorldQuaternion(new THREE.Quaternion()),
       pos = view.getWorldPosition(new THREE.Vector3()),
-      target = new THREE.Vector3(0, 0.39, -1.5).applyQuaternion(q).add(pos);
+      target = xrRig.worldToLocal(new THREE.Vector3(0, 0.39, -1.5).applyQuaternion(q).add(pos)),
+      localQ = xrRig.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q);
     taskPanel.mesh.position.lerp(target, 1 - Math.exp(-dt * 4));
-    taskPanel.mesh.quaternion.slerp(q, 1 - Math.exp(-dt * 4));
+    taskPanel.mesh.quaternion.slerp(localQ, 1 - Math.exp(-dt * 4));
   }
   let hover = null;
   for (const c of controllers) {
@@ -941,8 +1221,10 @@ function updateXR(dt) {
     if (recenter && !c.userData.recenter) positionPanels();
     c.userData.recenter = recenter;
     const returnPressed = !!gamepad.buttons[4]?.pressed;
-    if (returnPressed && !c.userData.returnPressed && selected && mode !== 'journey')
-      restore(selected);
+    if (returnPressed && !c.userData.returnPressed) {
+      if (interior?.active) interior.toggle();
+      else if (selected && mode !== 'journey') restore(selected);
+    }
     c.userData.returnPressed = returnPressed;
     const index = controllers.indexOf(c),
       held = holds.get(index);
@@ -961,6 +1243,16 @@ function updateXR(dt) {
 }
 
 $('enter-mr').onclick = enterMR;
+$('enter-inside').onclick = openInterior;
+$('interior-exit').onclick = closeInterior;
+$('interior-play').onclick = () => interior?.toggle();
+$('interior-back').onclick = () => interior?.previous();
+$('interior-next').onclick = interiorNext;
+$('interior-restart').onclick = () => interior?.restart();
+document
+  .querySelectorAll('[data-stop]')
+  .forEach((button) => (button.onclick = () => interior?.setStage(Number(button.dataset.stop))));
+
 $('pronounce').onclick = pronounce;
 $('inspect').onclick = inspect;
 $('return-organ').onclick = () => selected && restore(selected);
@@ -990,9 +1282,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && !renderer.xr.isPresenting) {
     silence();
     releaseAll();
+    if (interior?.active) {
+      interior.running = false;
+      updateInteriorUI();
+    }
   }
 });
 viewer.addEventListener('keydown', (e) => {
+  if (interior?.active) {
+    if (e.key === 'Escape') closeInterior();
+    if (e.code === 'Space') {
+      e.preventDefault();
+      interior.toggle();
+    }
+    return;
+  }
   if (e.key === 'Escape' && selected) restore(selected);
   if (e.key.toLowerCase() === 'r' && selected) rotateSelected(e.shiftKey ? 'x' : 'y');
 });
@@ -1000,13 +1304,14 @@ viewer.addEventListener('keydown', (e) => {
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (renderer.xr.isPresenting) updateXR(dt);
-  else controls.update();
+  else if (!interior?.active) controls.update();
+  updateInterior(dt);
   manipulation?.update(dt);
-  motion?.update(dt, ready && mode === 'explore');
+  motion?.update(dt, ready && mode === 'explore' && !interior?.active);
   updateJourneyAnimation(dt);
   for (const [id, label] of labels) {
     const part = parts.get(id);
-    label.visible = ready && names;
+    label.visible = ready && names && !interior?.active;
     if (label.visible) {
       const box = new THREE.Box3().setFromObject(part),
         p = box.getCenter(new THREE.Vector3());
@@ -1015,7 +1320,8 @@ renderer.setAnimationLoop(() => {
       label.position.copy(p);
     }
   }
-  const show = selected && mode === 'explore' && ready && !renderer.xr.isPresenting;
+  const show =
+    selected && mode === 'explore' && ready && !interior?.active && !renderer.xr.isPresenting;
   if (show) {
     const p = parts.get(selected).getWorldPosition(new THREE.Vector3()).project(camera);
     $('selection-label').hidden = p.z > 1 || p.z < 0;
@@ -1029,6 +1335,12 @@ window.digestive = {
   get ready() {
     return ready;
   },
+  get interior() {
+    return interior;
+  },
+  xrRig,
+  openInterior,
+  closeInterior,
   get mode() {
     return mode;
   },

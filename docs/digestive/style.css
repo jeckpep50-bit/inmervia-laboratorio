@@ -841,3 +841,336 @@ dialog .mr-button {
   background: #f4fbefed;
   line-height: 1.5;
 }
+.journey .inside-entry {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  margin: 17px 0 12px;
+  padding: 17px 16px;
+  text-align: left;
+  color: #fff6dd;
+  background: #234d47;
+  border: 1px solid #37675a;
+  border-radius: 9px;
+}
+.inside-entry > span {
+  font-size: 8px;
+  letter-spacing: 1.5px;
+  color: #d2d6ae;
+}
+.inside-entry strong {
+  font-size: 20px;
+  font-weight: 500;
+}
+.inside-entry b {
+  float: right;
+  color: #d3bc78;
+}
+.journey .inside-entry small {
+  color: #c8d7c5;
+  font-size: 10px;
+}
+body[data-view='interior'] .lab-shell {
+  grid-template-columns: 1fr;
+}
+body[data-view='interior'] .sidebar,
+body[data-view='interior'] .stage-caption,
+body[data-view='interior'] .view-controls,
+body[data-view='interior'] .viewer-hint,
+body[data-view='interior'] .assembly-readout {
+  display: none;
+}
+body[data-view='interior'] .stage,
+body[data-view='interior'] #viewer {
+  min-height: 780px;
+  height: min(85vh, 980px);
+}
+body[data-view='interior'] .stage {
+  background: #1b0d0b;
+}
+body[data-view='interior'] #viewer {
+  cursor: grab;
+}
+body[data-view='interior'] #viewer:active {
+  cursor: grabbing;
+}
+#interior-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #fff5e4;
+  z-index: 4;
+}
+#interior-hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #120d0b88, transparent 58%),
+    linear-gradient(0deg, #110e0cf2, transparent 37%, transparent 85%, #110e0c88);
+}
+#interior-hud button {
+  pointer-events: auto;
+}
+.interior-top {
+  position: absolute;
+  top: 26px;
+  left: 32px;
+  right: 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.interior-top > span {
+  letter-spacing: 2px;
+  font-size: 10px;
+  color: #e1cfac;
+}
+.interior-top button {
+  color: #f4ebdb;
+  padding: 10px 16px;
+  border: 1px solid #f3d6b24d;
+  border-radius: 30px;
+  background: #20191180;
+  font-size: 11px;
+}
+.interior-story {
+  position: absolute;
+  left: 4%;
+  top: 110px;
+  width: min(360px, 43%);
+  text-shadow: 0 2px 14px #0007;
+}
+.interior-story > span {
+  font-size: 10px;
+  letter-spacing: 2.5px;
+  color: #e6c685;
+}
+.interior-story h2 {
+  margin: 16px 0 9px;
+  font:
+    500 clamp(44px, 5vw, 75px)/1 Georgia,
+    serif;
+  letter-spacing: -1.5px;
+  color: #fff5e4;
+}
+.interior-story #interior-verb {
+  color: #edd1a4;
+  font-size: 18px;
+  margin: 0 0 20px;
+}
+.interior-story #interior-text {
+  font-size: 14px;
+  line-height: 1.8;
+  max-width: 310px;
+  color: #f0e0d0;
+}
+.interior-mark {
+  position: absolute;
+  top: 130px;
+  right: 5%;
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  color: #f7e3c0;
+}
+.interior-mark span {
+  display: grid;
+  place-items: center;
+  width: 83px;
+  height: 83px;
+  border: 1px solid #e9d6b470;
+  border-radius: 50%;
+  font:
+    italic 23px Georgia,
+    serif;
+}
+.interior-mark small {
+  font-size: 8px;
+  letter-spacing: 2px;
+}
+.interior-bottom {
+  position: absolute;
+  bottom: 29px;
+  left: 4%;
+  right: 4%;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.interior-stops {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.interior-stops button {
+  padding: 9px 4px;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: #c5b4a3;
+  font-size: 12px;
+}
+.interior-stops button.active {
+  color: #f4d89e;
+  border-bottom-color: #e8c478;
+}
+.interior-stops i {
+  font-style: normal;
+  color: #9a8066;
+}
+.interior-stops output {
+  margin-left: auto;
+  font-size: 12px;
+  color: #d5b77d;
+}
+#interior-look {
+  font-size: 12px;
+  line-height: 1.65;
+  color: #d5c8b8;
+  margin: 13px 0 16px;
+}
+#interior-progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  background: #f1dfbf29;
+  accent-color: #dabb7b;
+}
+#interior-progress::-webkit-progress-bar {
+  background: #f1dfbf29;
+}
+#interior-progress::-webkit-progress-value {
+  background: #dabb7b;
+}
+.interior-actions {
+  display: flex;
+  gap: 10px;
+  margin: 19px 0 15px;
+}
+.interior-actions button {
+  padding: 13px 22px;
+  border: 1px solid #d4bc8e4d;
+  border-radius: 7px;
+  background: #1b1a16a6;
+  color: #f5e3c1;
+  font-size: 12px;
+}
+.interior-actions #interior-play {
+  background: #e5c789;
+  color: #31291a;
+  border-color: #e5c789;
+  min-width: 140px;
+}
+.interior-actions button:hover:not(:disabled),
+.interior-top button:hover:not(:disabled) {
+  background: #355048;
+  color: #fff7e8;
+}
+.interior-actions #interior-play:hover:not(:disabled) {
+  background: #f1d89c;
+  color: #31291a;
+}
+.interior-stops button:hover:not(:disabled) {
+  background: transparent;
+  color: #fff0cb;
+}
+.interior-actions #interior-next {
+  margin-left: auto;
+}
+.interior-actions #interior-restart {
+  font-size: 18px;
+  padding: 8px 14px;
+}
+.interior-bottom > small {
+  color: #a99985;
+  font-size: 9px;
+  letter-spacing: 0.2px;
+}
+@media (max-width: 680px) {
+  body[data-view='interior'] .stage,
+  body[data-view='interior'] #viewer {
+    height: 830px;
+    min-height: 830px;
+  }
+  .interior-top {
+    top: 17px;
+    left: 16px;
+    right: 16px;
+  }
+  .interior-top > span {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+  .interior-top button {
+    font-size: 10px;
+    padding: 9px 11px;
+  }
+  .interior-story {
+    top: 95px;
+    width: 80%;
+    left: 7%;
+  }
+  .interior-story h2 {
+    font-size: 46px;
+  }
+  .interior-story #interior-text {
+    font-size: 12px;
+    max-width: 250px;
+  }
+  .interior-story #interior-verb {
+    font-size: 16px;
+  }
+  .interior-mark {
+    top: 360px;
+    right: 7%;
+  }
+  .interior-mark span {
+    width: 52px;
+    height: 52px;
+    font-size: 18px;
+  }
+  .interior-mark small {
+    font-size: 7px;
+  }
+  .interior-bottom {
+    left: 7%;
+    right: 7%;
+    bottom: 24px;
+  }
+  .interior-stops {
+    gap: 8px;
+  }
+  .interior-stops button {
+    font-size: 11px;
+  }
+  #interior-look {
+    font-size: 11px;
+  }
+  .interior-actions {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .interior-actions button {
+    flex: 1;
+    font-size: 11px;
+    padding: 12px 9px;
+  }
+  .interior-actions #interior-play {
+    min-width: 0;
+  }
+  .interior-actions #interior-next {
+    order: 4;
+    flex-basis: 75%;
+    margin-left: 0;
+  }
+  .interior-actions #interior-restart {
+    order: 5;
+    flex: 0;
+  }
+  .interior-bottom > small {
+    display: block;
+    line-height: 1.6;
+    font-size: 8px;
+  }
+}

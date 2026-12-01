@@ -107,7 +107,7 @@ try {
           ).applyMatrix4(p.mesh.matrixWorld);
           const input = window.xrTestDevice.controllers[window.xrTestHand];
           const origin = new THREE.Vector3(input.position.x, input.position.y, input.position.z),
-            direction = point.sub(origin).normalize();
+            direction = d.xrRig.worldToLocal(point).sub(origin).normalize();
           input.quaternion.copy(
             new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), direction),
           );
@@ -365,6 +365,140 @@ try {
       hand + ': simulation restarts',
       await page.evaluate(() => window.digestive.simulation.state.stage === 0),
     );
+    await click('travel-enter');
+    await page.waitForFunction(
+      () => window.digestive.interior?.active && !window.digestive.interior.fade,
+      null,
+      { timeout: 45000 },
+    );
+    ok(
+      hand + ': entering from MR creates a fully opaque interior without leaving the session',
+      await page.evaluate(() => {
+        const d = window.digestive;
+        return (
+          d.renderer.xr.isPresenting &&
+          d.interior.active &&
+          !d.actor.visible &&
+          d.scene.background.isColor &&
+          !d.simulation.active
+        );
+      }),
+    );
+    ok(
+      hand + ': movement rig keeps the tracked head at the food viewpoint',
+      await page.evaluate(() => {
+        const d = window.digestive,
+          p = d.renderer.xr.getCamera().getWorldPosition(d.camera.position.clone());
+        return p.distanceTo(d.interior.position) < 0.02;
+      }),
+    );
+    await press('squeeze');
+    await press('squeeze', 0);
+    ok(
+      hand + ': invisible external organs cannot be grabbed inside',
+      await page.evaluate(() => window.digestive.holds.size === 0),
+    );
+    await click('travel-play');
+    await page.waitForFunction(() => window.digestive.interior.progress > 0, null, {
+      timeout: 30000,
+    });
+    ok(
+      hand + ': one-controller Play starts interior travel',
+      await page.evaluate(() => window.digestive.interior.running),
+    );
+    await tap(hand === 'right' ? 'a-button' : 'x-button');
+    const still = await page.evaluate(() => window.digestive.interior.progress);
+    await frames(3);
+    ok(
+      hand + ': A/X pauses forward travel',
+      await page.evaluate(
+        (p) => !window.digestive.interior.running && window.digestive.interior.progress === p,
+        still,
+      ),
+    );
+    ok(
+      hand + ': panel remains in reach after travel',
+      await page.evaluate(() => {
+        const d = window.digestive,
+          head = d.renderer.xr.getCamera().getWorldPosition(d.camera.position.clone());
+        return d.panel.mesh.getWorldPosition(head.clone()).distanceTo(head) < 2.5;
+      }),
+    );
+    const heading = await page.evaluate(() => window.digestive.xrRig.quaternion.toArray());
+    await page.evaluate(() =>
+      window.xrTestDevice.quaternion.set(0, Math.sin(0.16), 0, Math.cos(0.16)),
+    );
+    await frames(3);
+    ok(
+      hand + ': head rotation remains tracked independently of travel',
+      await page.evaluate((q) => {
+        const d = window.digestive,
+          headQ = d.renderer.xr.getCamera().getWorldQuaternion(d.camera.quaternion.clone());
+        return (
+          Math.abs(headQ.y) > 0.1 &&
+          d.xrRig.quaternion.toArray().every((x, i) => Math.abs(x - q[i]) < 1e-5)
+        );
+      }, heading),
+    );
+    await page.evaluate(() => window.xrTestDevice.quaternion.set(0, 0, 0, 1));
+    await frames(3);
+    await click('travel-next', 'taskPanel');
+    await page.waitForFunction(
+      () => window.digestive.interior.index === 1 && !window.digestive.interior.transition,
+      null,
+      { timeout: 45000 },
+    );
+    ok(
+      hand + ': written card advances to the esophagus',
+      await page.evaluate(() => window.digestive.interior.state.id === 'esophagus'),
+    );
+    await click('travel-next');
+    await page.waitForFunction(
+      () => window.digestive.interior.index === 2 && !window.digestive.interior.transition,
+      null,
+      { timeout: 45000 },
+    );
+    ok(
+      hand + ': main panel advances to the stomach',
+      await page.evaluate(() => window.digestive.interior.state.id === 'stomach'),
+    );
+    await click('travel-back');
+    await page.waitForFunction(
+      () => window.digestive.interior.index === 1 && !window.digestive.interior.transition,
+      null,
+      { timeout: 45000 },
+    );
+    ok(
+      hand + ': Previous stop works inside',
+      await page.evaluate(() => window.digestive.interior.index === 1),
+    );
+    await click('travel-restart');
+    await page.waitForFunction(
+      () => window.digestive.interior.index === 0 && !window.digestive.interior.transition,
+      null,
+      { timeout: 45000 },
+    );
+    ok(
+      hand + ': Restart clears interior travel',
+      await page.evaluate(() => window.digestive.interior.progress === 0),
+    );
+    await click('travel-exit');
+    await frames(4);
+    ok(
+      hand + ': outside view restores MR and an unmodified tracking rig',
+      await page.evaluate(() => {
+        const d = window.digestive;
+        return (
+          !d.interior.active &&
+          d.actor.visible &&
+          d.renderer.xr.isPresenting &&
+          d.xrRig.position.length() < 1e-6 &&
+          Math.abs(d.xrRig.quaternion.w - 1) < 1e-6 &&
+          !d.scene.background
+        );
+      }),
+    );
+
     await click('exit');
     await page.waitForFunction(() => !window.digestive.renderer.xr.isPresenting);
     ok(
@@ -373,6 +507,52 @@ try {
         () => window.digestive.holds.size === 0 && !window.digestive.panel.mesh.visible,
       ),
     );
+    await page.locator('#enter-inside').click();
+    await page.locator('#enter-mr').click();
+    await page.waitForFunction(
+      () =>
+        window.digestive.renderer.xr.isPresenting &&
+        window.digestive.renderer.xr.getSession().inputSources.length === 1,
+      null,
+      { timeout: 30000 },
+    );
+    await frames(4);
+    ok(
+      hand + ': direct journey entry requests an immersive-vr session',
+      await page.evaluate(
+        () => window.digestive.renderer.xr.getSession().environmentBlendMode === 'opaque',
+      ),
+    );
+    ok(
+      hand + ': VR origin is calibrated to the tracked head',
+      await page.evaluate(() => {
+        const d = window.digestive;
+        return (
+          d.renderer.xr
+            .getCamera()
+            .getWorldPosition(d.camera.position.clone())
+            .distanceTo(d.interior.position) < 0.02
+        );
+      }),
+    );
+    await click('travel-play');
+    ok(
+      hand + ': single-controller VR menu works',
+      await page.evaluate(() => window.digestive.interior.running),
+    );
+    await click('travel-exit');
+    await page.waitForFunction(
+      () => !window.digestive.renderer.xr.isPresenting && !window.digestive.interior.active,
+      null,
+      { timeout: 30000 },
+    );
+    ok(
+      hand + ': leaving opaque VR returns cleanly to the outside browser view',
+      await page.evaluate(
+        () => window.digestive.actor.visible && window.digestive.xrRig.position.length() === 0,
+      ),
+    );
+
     await context.close();
   }
   ok('No immersive application errors', errors.length === 0);
@@ -382,7 +562,7 @@ try {
       {
         pass: true,
         emulator:
-          'Meta IWER 2.8.0, Meta Quest 2 profile, actual immersive-ar sessions; one active controller per session',
+          'Meta IWER 2.8.0, Meta Quest 2 profile, immersive-ar and immersive-vr sessions; one active controller per session',
         checks,
         errors,
         physicalHardware: 'Not physically tested on a Quest 2 headset.',

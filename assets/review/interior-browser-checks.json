@@ -1,0 +1,45 @@
+{
+  "pass": true,
+  "checks": [
+    "Journey entry builds an opaque, enclosed interior",
+    "Begins paused in the mouth with no forced camera rotation",
+    "English learning content and accessible controls are present",
+    "Play starts forward travel",
+    "Pause freezes forward travel",
+    "Travel does not rotate the camera",
+    "Desktop drag looks around without selecting hidden organs",
+    "Exactly one environment is visible: mouth",
+    "Walls have finite geometry and inward-facing normals: mouth",
+    "Interior rendering budget: mouth",
+    "Exactly one environment is visible: esophagus",
+    "Walls have finite geometry and inward-facing normals: esophagus",
+    "Interior rendering budget: esophagus",
+    "Exactly one environment is visible: stomach",
+    "Walls have finite geometry and inward-facing normals: stomach",
+    "Interior rendering budget: stomach",
+    "Last stop finishes with an accurate next destination",
+    "Finishing early does not teleport the viewer",
+    "Restart returns to the mouth with cleared progress",
+    "Mobile interior UI fits the viewport",
+    "Outside view restores atlas, lights and simulation",
+    "Exploration still works after returning",
+    "A direct link opens the interior without requesting XR automatically",
+    "No runtime, shader or asset errors"
+  ],
+  "budget": {
+    "mouth": {
+      "triangles": 124870,
+      "calls": 15
+    },
+    "esophagus": {
+      "triangles": 30082,
+      "calls": 4
+    },
+    "stomach": {
+      "triangles": 49142,
+      "calls": 10
+    }
+  },
+  "errors": [],
+  "physicalQuest2": "Pending physical comfort and frame-rate validation."
+}

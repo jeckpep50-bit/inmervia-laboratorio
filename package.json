@@ -13,6 +13,8 @@
     "test:experience": "node tests/experience.mjs",
     "test:pages": "node tests/pages.mjs",
     "test:digestive": "node tests/digestive.mjs",
+    "test:interior": "node tests/interior.mjs",
+    "test:interior:entry": "node tests/interior-entry.mjs",
     "test:digestive:xr": "node tests/digestive-xr.mjs"
   },
   "devDependencies": {

@@ -1,0 +1,14 @@
+{
+  "pass": true,
+  "checks": [
+    "right: a fresh page starts stereo immersive VR",
+    "right: stereo head origin stays within 8cm of the viewpoint at 1.75m height",
+    "right: tracked motion remains at physical scale",
+    "left: a fresh page starts stereo immersive VR",
+    "left: stereo head origin stays within 8cm of the viewpoint at 1.1m height",
+    "left: tracked motion remains at physical scale"
+  ],
+  "errors": [],
+  "emulator": "Meta IWER 2.8.0, Quest 2 with stereo and native IPD; fresh pages, different initial positions, yaw and standing/seated heights.",
+  "physicalHardware": "Pending."
+}
