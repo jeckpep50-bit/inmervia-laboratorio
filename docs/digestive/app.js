@@ -429,7 +429,11 @@ async function load() {
     updateVisuals();
     updateAssemblyUI();
     drawPanel();
-    if (new URLSearchParams(location.search).get('view') === 'inside') openInterior();
+    if (
+      document.body.dataset.entry === 'inside' ||
+      new URLSearchParams(location.search).get('view') === 'inside'
+    )
+      openInterior();
   } catch (error) {
     console.error(error);
     $('load-message').textContent =

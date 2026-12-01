@@ -4,6 +4,10 @@ English vocabulary and elementary digestive functions for fifth-grade learners.
 
 Published entry: https://jeckpep50-bit.github.io/inmervia-laboratorio/digestive/
 
+Short direct journey entry: https://jeckpep50-bit.github.io/inmervia-laboratorio/digestive/3.0/
+
+The short entry stays at its own URL and loads the shared lab assets through a relative base URL. It starts inside via `data-entry="inside"`. After changing the main HTML, run `npm run sync:digestive-entry` to regenerate the static entry. The older query-string links remain supported.
+
 ## Experience
 
 - Ten source-based, independent anatomical structures and a hideable semitransparent head/torso shell.

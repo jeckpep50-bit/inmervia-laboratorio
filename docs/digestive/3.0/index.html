@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <base href="../" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#132f35" />
+    <title>Inside the human body · INMERVIA</title>
+    <meta
+      name="description"
+      content="Pick up, turn and explore the human digestive organs. Learn their English names in 3D and mixed reality."
+    />
+    <link rel="icon" href="../favicon.svg" />
+    <link rel="stylesheet" href="style.css?v=1.3.0" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "../vendor/three/three.module.js",
+          "three/addons/": "../vendor/three/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body data-entry="inside">
+    <header class="header">
+      <a class="brand" href="../" aria-label="INMERVIA home"
+        ><img src="../brand.png" alt="INMERVIA"
+      /></a>
+      <span class="header-divider"></span>
+      <div class="chapter"><span>THE HUMAN BODY</span><strong>Digestive system</strong></div>
+      <div class="header-actions">
+        <button id="help" class="quiet">How to use</button
+        ><button id="enter-mr" class="mr-button">Enter mixed reality <span>↗</span></button>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <p class="eyebrow">AN INTERACTIVE ANATOMY LAB</p>
+          <h1>A closer look <em>inside.</em></h1>
+        </div>
+        <p class="intro-copy">Discover the organs.<br />Learn their names. Follow the food.</p>
+      </div>
+      <div class="lab-shell">
+        <aside class="sidebar">
+          <nav class="modes" aria-label="Learning activity">
+            <button data-mode="explore" class="active" aria-pressed="true">
+              01 <span>Explore</span></button
+            ><button data-mode="journey" aria-pressed="false">02 <span>Simulation</span></button>
+          </nav>
+          <section class="organ-card" aria-live="polite">
+            <p id="organ-kicker" class="eyebrow">GET TO KNOW YOUR BODY</p>
+            <div class="name-row">
+              <h2 id="organ-name">Meet the<br />digestive system.</h2>
+              <span id="organ-dot" class="organ-dot"></span>
+            </div>
+            <p id="organ-function" class="function">
+              Select an organ on the model to discover its name and what it does.
+            </p>
+            <p id="organ-location" class="location">
+              You can also choose from the organ library below.
+            </p>
+            <div class="organ-actions">
+              <button id="pronounce" disabled>◖ Hear the name</button
+              ><button id="inspect" disabled>↗ Inspect up close</button>
+            </div>
+            <div id="inspection-tools" hidden>
+              <p class="eyebrow">TURN IT IN YOUR HANDS</p>
+              <div class="rotation-buttons">
+                <button data-rotate="x">Tilt ↻</button><button data-rotate="y">Turn ↻</button
+                ><button data-rotate="z">Roll ↻</button>
+              </div>
+              <label class="zoom-label" for="organ-scale"
+                >Magnify <output id="scale-value">1.0×</output></label
+              ><input id="organ-scale" type="range" min="0.5" max="3" step="0.1" value="1" /><button
+                id="return-organ"
+                class="return-button"
+              >
+                ↙ Return organ to the body
+              </button>
+            </div>
+          </section>
+          <section class="library">
+            <div class="library-heading">
+              <span class="eyebrow">ORGAN LIBRARY</span><span>10 structures</span>
+            </div>
+            <div id="organ-list"></div>
+          </section>
+          <p class="sidebar-note">
+            In mixed reality: point + trigger to select.<br />Hold the grip button to pick up and
+            turn.
+          </p>
+        </aside>
+        <section class="stage" aria-label="Interactive digestive system">
+          <div class="stage-caption">
+            <span class="live-dot"></span> HUMAN ANATOMY <span id="stage-state">Explore in 3D</span>
+          </div>
+          <div
+            id="viewer"
+            tabindex="0"
+            aria-label="3D anatomy model. Select an organ or drag the background to rotate the view."
+          ></div>
+          <div id="load-state" class="loading" role="status">
+            <div class="spinner"></div>
+            <strong id="load-message">Preparing your anatomy lab…</strong
+            ><button id="retry-load" hidden>Try again</button>
+          </div>
+          <div id="journey" class="journey" hidden aria-live="polite">
+            <span id="journey-count" class="eyebrow"></span>
+            <h2 id="journey-name"></h2>
+            <p id="journey-text"></p>
+            <div>
+              <button id="journey-back">← Back</button><button id="journey-play">Pause</button
+              ><button id="journey-next">Next →</button>
+            </div>
+            <label for="journey-progress" class="simulation-progress-label"
+              >Digestive progress <output id="journey-clock">0 / 75 s · 1×</output></label
+            >
+            <input
+              id="journey-progress"
+              type="range"
+              min="0"
+              max="75"
+              step="0.1"
+              value="0"
+              aria-label="Simulation progress"
+            />
+            <div class="simulation-options">
+              <button id="journey-restart">Restart</button
+              ><label
+                >Speed
+                <select id="journey-speed">
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2×</option>
+                </select></label
+              ><button id="inside-view" aria-pressed="true">See through organs: on</button>
+            </div>
+            <div class="simulation-key">
+              <span class="food-key">● Food / nutrients</span><span class="bile-key">● Bile</span
+              ><span class="water-key">● Juices / water</span>
+            </div>
+            <button id="enter-inside" class="inside-entry" disabled>
+              <span>YOU ARE THE FOOD</span><strong>Travel inside <b>↗</b></strong
+              ><small>Mouth · Esophagus · Stomach</small>
+            </button>
+            <small>Teaching simulation: motion, flow and timing are simplified.</small>
+          </div>
+          <section id="interior-hud" hidden aria-label="Immersive food journey">
+            <div class="interior-top">
+              <span>INMERVIA / FROM WITHIN</span><button id="interior-exit">← Outside view</button>
+            </div>
+            <div class="interior-story" aria-live="polite" aria-atomic="true">
+              <span id="interior-kicker">YOU ARE THE FOOD</span>
+              <h2 id="interior-name">Mouth</h2>
+              <p id="interior-verb">Chew & soften</p>
+              <p id="interior-text"></p>
+            </div>
+            <div class="interior-mark"><span>360°</span><small>LOOK AROUND</small></div>
+            <div class="interior-bottom">
+              <nav class="interior-stops" aria-label="Journey stops">
+                <button data-stop="0">Mouth</button><i>→</i><button data-stop="1">Esophagus</button
+                ><i>→</i><button data-stop="2">Stomach</button
+                ><output id="interior-step">1 / 3</output>
+              </nav>
+              <p id="interior-look"></p>
+              <progress
+                id="interior-progress"
+                max="1"
+                value="0"
+                aria-label="Travel through this organ"
+              ></progress>
+              <div class="interior-actions">
+                <button id="interior-back">← Previous</button
+                ><button id="interior-play">Start moving</button
+                ><button id="interior-next">Next: Esophagus →</button
+                ><button id="interior-restart" aria-label="Restart the journey">↺</button>
+              </div>
+              <small
+                >Drag to look around · Space to pause · Magnified teaching view · Timing is
+                shortened</small
+              >
+            </div>
+          </section>
+          <div id="selection-label" class="selection-label" hidden>
+            <span id="selection-label-text"></span>
+          </div>
+          <div class="view-controls">
+            <button id="torso" aria-pressed="true">◉ Torso on</button
+            ><button id="labels" aria-pressed="false">Aa Names off</button
+            ><button id="spread" aria-pressed="false">↔ Separate organs</button
+            ><button id="reset">↺ Reset body</button>
+          </div>
+          <p id="viewer-hint" class="viewer-hint">
+            Drag background to orbit · Scroll to zoom · Select an organ to explore
+          </p>
+          <div class="assembly-readout">
+            <strong id="assembly-status" hidden></strong
+            ><span id="assembly-help" hidden
+              >Move an organ to its outline. Release when the outline turns green.</span
+            >
+          </div>
+          <p id="status" role="status" class="status"></p>
+        </section>
+      </div>
+      <section class="how-strip">
+        <div>
+          <span>01</span>
+          <p><strong>Look & learn</strong>Find each organ in its place.</p>
+        </div>
+        <div>
+          <span>02</span>
+          <p><strong>Pick it up</strong>Turn it around. Look closer.</p>
+        </div>
+        <div>
+          <span>03</span>
+          <p><strong>Follow the food</strong>Watch digestion in motion.</p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span>INMERVIA · Learning beyond the classroom</span
+      ><a href="credits.html">Anatomy sources & credits</a
+      ><span>Designed for Meta Quest 2 · Also explore on a computer</span>
+    </footer>
+    <dialog id="help-dialog">
+      <button id="close-help" class="dialog-close" aria-label="Close">×</button>
+      <p class="eyebrow">YOUR EXPLORER'S GUIDE</p>
+      <h2>A whole new perspective.</h2>
+      <h3>On a computer</h3>
+      <p>
+        Click an organ to select it. Use <strong>Inspect up close</strong> to bring it forward. Drag
+        the selected organ to move it; use Tilt, Turn and Roll to rotate it. Drag the background to
+        orbit and scroll to zoom. Return it with <strong>Return organ to the body</strong>.
+      </p>
+      <h3>On Meta Quest</h3>
+      <p>
+        Open this link in <strong>Meta Quest Browser</strong> and choose
+        <strong>Enter mixed reality</strong>. Point and press the trigger to select. Hold the grip
+        button to bring an organ into your hand, then move and turn your controller. Release to
+        leave it in place. All tools work with just one controller, left or right. Use its trigger
+        on the floating panel, including while holding an organ. A or X returns an organ. B or Y
+        recalls the controls. The thumbstick changes a held organ's size (up/down). Move the
+        controller itself to bring the organ closer or farther. To reassemble, move the organ to its
+        outline and release when it turns green; it will align and fit into place.
+      </p>
+      <h3>Digestive simulation</h3>
+      <p>
+        See food move from the mouth to the anus. Watch contractions, digestive fluids and
+        absorption. Use Play/Pause, Restart, the stage buttons and Speed in the 3D panel. See
+        through organs makes the process visible through the organ walls. Choose Travel inside to
+        become a food fragment and visit the mouth, esophagus and stomach. Use Start moving or Pause
+        travel, Next and Previous to explore. On Quest you can enter an immersive journey, look
+        around freely, use A/X to pause travel, and choose Back to outside view to return. Motion
+        and timing are simplified for learning.
+      </p>
+      <p>Quest 2 shows your room in grayscale, with the virtual organs in color.</p>
+      <button id="help-done" class="mr-button">Let's explore →</button>
+    </dialog>
+    <script type="module" src="app.js?v=1.3.1"></script>
+  </body>
+</html>
