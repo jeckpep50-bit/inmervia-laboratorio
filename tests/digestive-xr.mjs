@@ -462,15 +462,60 @@ try {
       hand + ': main panel advances to the stomach',
       await page.evaluate(() => window.digestive.interior.state.id === 'stomach'),
     );
+    for (const [index, id] of [
+      [3, 'small-intestine'],
+      [4, 'large-intestine'],
+      [5, 'rectum'],
+      [6, 'anus'],
+    ]) {
+      await click('travel-next', index % 2 ? 'taskPanel' : 'panel');
+      await page.waitForFunction(
+        (i) => window.digestive.interior.index === i && !window.digestive.interior.transition,
+        index,
+        { timeout: 45000 },
+      );
+      ok(
+        hand + ': one controller reaches ' + id,
+        await page.evaluate((id) => window.digestive.interior.state.id === id, id),
+      );
+    }
+    await click('travel-next', 'taskPanel');
+    ok(
+      hand + ': final control starts the actual exit',
+      await page.evaluate(
+        () => window.digestive.interior.running && !window.digestive.interior.finished,
+      ),
+    );
+    await tap(hand === 'right' ? 'a-button' : 'x-button');
+    ok(
+      hand + ': the exit can be paused with A/X',
+      await page.evaluate(() => !window.digestive.interior.running),
+    );
+    await click('travel-play');
+    await page.evaluate(() => {
+      const j = window.digestive.interior;
+      j.progress = 0.96;
+      j.update(1.2);
+    });
+    await frames(3);
+    ok(
+      hand + ': complete interior journey reaches the outside',
+      await page.evaluate(
+        () =>
+          window.digestive.interior.finished &&
+          window.digestive.interior.position.z < -7.5 &&
+          window.digestive.interior.scenes[6].details.exitCaption.visible,
+      ),
+    );
     await click('travel-back');
     await page.waitForFunction(
-      () => window.digestive.interior.index === 1 && !window.digestive.interior.transition,
+      () => window.digestive.interior.index === 5 && !window.digestive.interior.transition,
       null,
       { timeout: 45000 },
     );
     ok(
       hand + ': Previous stop works inside',
-      await page.evaluate(() => window.digestive.interior.index === 1),
+      await page.evaluate(() => window.digestive.interior.index === 5),
     );
     await click('travel-restart');
     await page.waitForFunction(

@@ -36,7 +36,7 @@ try {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto(`http://127.0.0.1:${server.address().port}/digestive/?view=inside`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/digestive/3.0/`);
     await page.waitForFunction(() => window.digestive?.interior?.active, null, { timeout: 60000 });
     await page.locator('#enter-mr').click();
     await page.waitForFunction(
@@ -64,19 +64,29 @@ try {
         target: d.interior.position.toArray(),
         blend: d.renderer.xr.getSession().environmentBlendMode,
         scale: d.xrRig.scale.toArray(),
+        cardOffset: d.taskPanel.mesh.getWorldPosition(new THREE.Vector3()).sub(head).toArray(),
+        mainPanelDistance: d.panel.mesh.getWorldPosition(new THREE.Vector3()).distanceTo(head),
       };
     });
     assert.equal(result.blend, 'opaque');
     checks.push(fixture.hand + ': a fresh page starts stereo immersive VR');
-    assert.ok(result.offset < 0.08, JSON.stringify({ fixture, result }));
+    assert.ok(result.offset < 0.01, JSON.stringify({ fixture, result }));
     checks.push(
       fixture.hand +
-        ': stereo head origin stays within 8cm of the viewpoint at ' +
+        ': stereo head origin stays within 1cm of the viewpoint at ' +
         fixture.height +
         'm height',
     );
     assert.deepEqual(result.scale, [1, 1, 1]);
     checks.push(fixture.hand + ': tracked motion remains at physical scale');
+    assert.ok(
+      Math.abs(result.cardOffset[0]) < 0.05 &&
+        Math.abs(result.cardOffset[1] - 0.39) < 0.05 &&
+        Math.abs(result.cardOffset[2] + 1.5) < 0.05 &&
+        result.mainPanelDistance < 2,
+      JSON.stringify({ fixture, result }),
+    );
+    checks.push(fixture.hand + ': written card is centered and both menus are within reach');
     console.log('PASS:', fixture.hand, result);
     await page.evaluate(() => window.digestive.closeInterior());
     await page.waitForFunction(

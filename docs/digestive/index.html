@@ -10,7 +10,7 @@
       content="Pick up, turn and explore the human digestive organs. Learn their English names in 3D and mixed reality."
     />
     <link rel="icon" href="../favicon.svg" />
-    <link rel="stylesheet" href="style.css?v=1.3.0" />
+    <link rel="stylesheet" href="style.css?v=1.4.0" />
     <script type="importmap">
       {
         "imports": {
@@ -142,7 +142,7 @@
             </div>
             <button id="enter-inside" class="inside-entry" disabled>
               <span>YOU ARE THE FOOD</span><strong>Travel inside <b>↗</b></strong
-              ><small>Mouth · Esophagus · Stomach</small>
+              ><small>From the mouth to the exit</small>
             </button>
             <small>Teaching simulation: motion, flow and timing are simplified.</small>
           </div>
@@ -158,11 +158,10 @@
             </div>
             <div class="interior-mark"><span>360°</span><small>LOOK AROUND</small></div>
             <div class="interior-bottom">
-              <nav class="interior-stops" aria-label="Journey stops">
-                <button data-stop="0">Mouth</button><i>→</i><button data-stop="1">Esophagus</button
-                ><i>→</i><button data-stop="2">Stomach</button
-                ><output id="interior-step">1 / 3</output>
+              <nav id="interior-stops" class="interior-stops" aria-label="Journey stops">
+                <output id="interior-step">1 / 7</output>
               </nav>
+              <p id="interior-process" hidden></p>
               <p id="interior-look"></p>
               <progress
                 id="interior-progress"
@@ -249,14 +248,15 @@
         See food move from the mouth to the anus. Watch contractions, digestive fluids and
         absorption. Use Play/Pause, Restart, the stage buttons and Speed in the 3D panel. See
         through organs makes the process visible through the organ walls. Choose Travel inside to
-        become a food fragment and visit the mouth, esophagus and stomach. Use Start moving or Pause
-        travel, Next and Previous to explore. On Quest you can enter an immersive journey, look
-        around freely, use A/X to pause travel, and choose Back to outside view to return. Motion
-        and timing are simplified for learning.
+        become a food fragment and travel from the mouth through the stomach and intestines to the
+        rectum and anus. Watch nutrients and water pass into your body, then follow the remaining
+        waste to the exit. Use Start moving or Pause travel, Next and Previous to explore. On Quest
+        you can enter an immersive journey, look around freely, use A/X to pause travel, and choose
+        Back to outside view to return. Motion and timing are simplified for learning.
       </p>
       <p>Quest 2 shows your room in grayscale, with the virtual organs in color.</p>
       <button id="help-done" class="mr-button">Let's explore →</button>
     </dialog>
-    <script type="module" src="app.js?v=1.3.1"></script>
+    <script type="module" src="app.js?v=1.4.0"></script>
   </body>
 </html>

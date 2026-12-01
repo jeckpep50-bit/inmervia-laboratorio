@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+import {
+  BOWEL_IDS,
+  bowelWallGeometry,
+  bowelWarp,
+  buildBowelDetails,
+  renderBowel,
+  bowelProcess,
+} from './interior-bowel.js?v=1.4.0';
 
 export const INSIDE_STOPS = [
   {
@@ -24,6 +32,38 @@ export const INSIDE_STOPS = [
     duration: 22,
     text: 'The stomach mixes food with digestive juices. Food becomes a soft mixture called chyme.',
     look: 'Look at the folded walls and the mixture below. Next in digestion: the small intestine.',
+  },
+  {
+    id: 'small-intestine',
+    name: 'Small intestine',
+    verb: 'Digest & absorb',
+    duration: 36,
+    text: 'Digestive juices finish breaking down food. Tiny villi take nutrients into your body. The rest moves on.',
+    look: 'Look for the finger-like villi. Nutrients cross this wall; the remaining material continues onwards.',
+  },
+  {
+    id: 'large-intestine',
+    name: 'Large intestine',
+    verb: 'Take in water',
+    duration: 30,
+    text: 'The large intestine takes water into your body. The remaining material becomes more solid.',
+    look: 'This wider, segmented tube has no villi. Watch the water leave the waste through the wall.',
+  },
+  {
+    id: 'rectum',
+    name: 'Rectum',
+    verb: 'Store the waste',
+    duration: 18,
+    text: 'The rectum stores solid waste. Muscles move it towards the anus when your body is ready.',
+    look: 'The waste is held in this wider space before moving into the anal canal.',
+  },
+  {
+    id: 'anus',
+    name: 'Anus',
+    verb: 'Leave the body',
+    duration: 24,
+    text: 'Two rings of muscle control the opening. Solid waste leaves your body through the anus.',
+    look: 'Move through the muscle rings towards the light. Nutrients and absorbed water stay in your body.',
   },
 ];
 
@@ -73,6 +113,7 @@ function tissueTexture() {
 }
 
 function wallGeometry(kind) {
+  if (BOWEL_IDS.has(kind)) return bowelWallGeometry(kind);
   if (kind === 'stomach') {
     const geometry = new THREE.SphereGeometry(1, 160, 112);
     const p = geometry.attributes.position,
@@ -249,8 +290,9 @@ export class InteriorJourney {
       material.onBeforeCompile = (shader) => {
         shader.uniforms.tissueTime = this.clockUniform;
         shader.vertexShader = 'uniform float tissueTime;\n' + shader.vertexShader;
-        const movement =
-          kind === 'esophagus'
+        const movement = BOWEL_IDS.has(kind)
+          ? bowelWarp(kind)
+          : kind === 'esophagus'
             ? 'float waveZ = 3.0 - mod(tissueTime * 1.8, 23.0); float squeeze = 0.21 * exp(-pow((position.z-waveZ)/1.1, 2.0)); transformed.xy *= 1.0 - squeeze;'
             : kind === 'stomach'
               ? 'transformed.xy *= 1.0 + 0.017 * sin(tissueTime * 0.9 + position.z * 0.8);'
@@ -271,7 +313,17 @@ export class InteriorJourney {
     const wall = new THREE.Mesh(
       wallGeometry(kind),
       this.material(
-        kind === 'esophagus' ? 0xf4c3b4 : kind === 'stomach' ? 0xe6a28e : 0xe6a6a2,
+        kind === 'small-intestine'
+          ? 0xffd2bb
+          : kind === 'large-intestine'
+            ? 0xf2c7c0
+            : kind === 'rectum' || kind === 'anus'
+              ? 0xe9b3ad
+              : kind === 'esophagus'
+                ? 0xf4c3b4
+                : kind === 'stomach'
+                  ? 0xe6a28e
+                  : 0xe6a6a2,
         kind,
       ),
     );
@@ -291,6 +343,11 @@ export class InteriorJourney {
     group.add(behind);
     const soft = this.material(0xeaa59f);
     const details = {};
+    if (BOWEL_IDS.has(kind))
+      Object.assign(
+        details,
+        buildBowelDetails(kind, group, (color) => this.material(color), label),
+      );
     if (kind === 'mouth') {
       const tongue = sphere(group, this.material(0xf5bbb8), [0, -1.63, -2.0], [2.03, 0.66, 3.35]);
       tongue.name = 'Tongue';
@@ -433,11 +490,12 @@ export class InteriorJourney {
       group.add(liquid);
     }
     const foodMaterial = new THREE.MeshStandardMaterial({
-      color: index === 2 ? 0xcbae68 : 0xe2b672,
+      color: index >= 4 ? 0x9b7650 : index === 3 ? 0xc4ac70 : index === 2 ? 0xcbae68 : 0xe2b672,
       roughness: 0.78,
       metalness: 0,
     });
-    const foodGeometry = new THREE.IcosahedronGeometry(0.065, 1);
+    const foodGeometry =
+      index >= 4 ? new THREE.SphereGeometry(0.085, 12, 8) : new THREE.IcosahedronGeometry(0.065, 1);
     const food = new THREE.InstancedMesh(foodGeometry, foodMaterial, 18);
     food.name = 'Food fragments';
     food.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -463,15 +521,22 @@ export class InteriorJourney {
     return {
       ...INSIDE_STOPS[this.index],
       index: this.index,
+      total: INSIDE_STOPS.length,
       progress: this.finished ? 1 : this.progress,
       running: this.running,
       finished: this.finished,
       transitioning: !!this.transition,
       canBack: this.index > 0 && !this.transition,
+      canNext: !this.transition && !(this.index === INSIDE_STOPS.length - 1 && this.running),
+      process: this.finished
+        ? 'Nutrients and water have entered your body. The remaining waste is out.'
+        : bowelProcess(INSIDE_STOPS[this.index].id, this.progress),
       next: this.finished
         ? 'Back to model'
-        : this.index === 2
-          ? 'Finish journey'
+        : this.index === INSIDE_STOPS.length - 1
+          ? this.running
+            ? 'Travelling to the exit…'
+            : 'Travel to the exit'
           : 'Next: ' + INSIDE_STOPS[this.index + 1].name,
     };
   }
@@ -499,17 +564,16 @@ export class InteriorJourney {
   }
   setStage(index, play = false) {
     if (this.transition) return;
-    const target = THREE.MathUtils.clamp(index, 0, 2);
+    const target = THREE.MathUtils.clamp(index, 0, INSIDE_STOPS.length - 1);
     this.running = false;
     this.transition = { elapsed: 0, duration: 0.8, target, play, applied: false };
     this.onChange(this.state);
   }
   next() {
     if (this.transition || this.finished) return;
-    if (this.index < 2) this.setStage(this.index + 1);
+    if (this.index < INSIDE_STOPS.length - 1) this.setStage(this.index + 1);
     else {
-      this.finished = true;
-      this.running = false;
+      this.running = true;
       this.onChange(this.state);
     }
   }
@@ -556,6 +620,7 @@ export class InteriorJourney {
       this.progress = Math.min(1, this.progress + dt / INSIDE_STOPS[this.index].duration);
       if (this.progress === 1) {
         this.running = false;
+        if (this.index === INSIDE_STOPS.length - 1) this.finished = true;
         this.onChange(this.state);
       }
     }
@@ -578,9 +643,21 @@ export class InteriorJourney {
     this.position.set(
       0,
       0,
-      this.index === 0 ? 1.1 - p * 3.8 : this.index === 1 ? -p * 10 : -0.8 - p * 3.6,
+      this.index === 0
+        ? 1.1 - p * 3.8
+        : this.index === 2
+          ? -0.8 - p * 3.6
+          : this.index === 5
+            ? -p * 8
+            : this.index === 6
+              ? -p * 10.4
+              : -p * 10,
     );
     s.near.position.z = this.position.z + 0.6;
+    if (BOWEL_IDS.has(INSIDE_STOPS[this.index].id)) {
+      renderBowel(INSIDE_STOPS[this.index].id, s, p, this.time, this.position, this.dummy);
+      return;
+    }
     if (s.details.teeth)
       s.details.teeth.forEach(
         (row, i) => (row.position.y = (i === 0 ? 1 : -1) * 0.055 * (1 + Math.sin(this.time * 2.4))),

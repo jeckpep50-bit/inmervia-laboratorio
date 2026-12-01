@@ -17,9 +17,26 @@
     "Exactly one environment is visible: stomach",
     "Walls have finite geometry and inward-facing normals: stomach",
     "Interior rendering budget: stomach",
-    "Last stop finishes with an accurate next destination",
-    "Finishing early does not teleport the viewer",
+    "Exactly one environment is visible: small-intestine",
+    "Walls have finite geometry and inward-facing normals: small-intestine",
+    "Nutrients visibly move out towards the wall",
+    "Small intestine has villi and digestive-fluid entry",
+    "Interior rendering budget: small-intestine",
+    "Exactly one environment is visible: large-intestine",
+    "Walls have finite geometry and inward-facing normals: large-intestine",
+    "Water visibly move out towards the wall",
+    "Colon absorbs water and has no villi",
+    "Interior rendering budget: large-intestine",
+    "Exactly one environment is visible: rectum",
+    "Walls have finite geometry and inward-facing normals: rectum",
+    "Interior rendering budget: rectum",
+    "Exactly one environment is visible: anus",
+    "Walls have finite geometry and inward-facing normals: anus",
+    "Interior rendering budget: anus",
+    "Final control begins exit travel without premature completion",
+    "Full journey ends outside the anal canal with waste discharged",
     "Restart returns to the mouth with cleared progress",
+    "All seven stops remain accessible on mobile",
     "Mobile interior UI fits the viewport",
     "Outside view restores atlas, lights and simulation",
     "Exploration still works after returning",
@@ -38,6 +55,22 @@
     "stomach": {
       "triangles": 49142,
       "calls": 10
+    },
+    "small-intestine": {
+      "triangles": 157376,
+      "calls": 5
+    },
+    "large-intestine": {
+      "triangles": 36176,
+      "calls": 3
+    },
+    "rectum": {
+      "triangles": 31700,
+      "calls": 4
+    },
+    "anus": {
+      "triangles": 39058,
+      "calls": 6
     }
   },
   "errors": [],

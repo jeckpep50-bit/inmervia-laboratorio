@@ -1001,8 +1001,16 @@ body[data-view='interior'] #viewer:active {
   display: flex;
   align-items: center;
   gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #bda77b #29251e;
+  pointer-events: auto;
+  padding-bottom: 4px;
 }
 .interior-stops button {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 9px 4px;
   border-bottom: 1px solid transparent;
   border-radius: 0;
@@ -1022,6 +1030,21 @@ body[data-view='interior'] #viewer:active {
   margin-left: auto;
   font-size: 12px;
   color: #d5b77d;
+  flex: 0 0 auto;
+  position: sticky;
+  right: 0;
+  padding: 8px;
+  background: #1c201aec;
+  border-radius: 5px;
+}
+#interior-process {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #f2ddb4;
+  border-left: 2px solid #d0b57b;
+  background: #1a3028c9;
+  padding: 7px 10px;
+  margin: 10px 0 0;
 }
 #interior-look {
   font-size: 12px;

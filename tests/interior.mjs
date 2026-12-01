@@ -112,7 +112,15 @@ try {
   );
   await page.evaluate(() => window.digestive.camera.rotation.set(0, 0, 0));
   let budget;
-  for (const [i, name] of ['mouth', 'esophagus', 'stomach'].entries()) {
+  for (const [i, name] of [
+    'mouth',
+    'esophagus',
+    'stomach',
+    'small-intestine',
+    'large-intestine',
+    'rectum',
+    'anus',
+  ].entries()) {
     if (i) {
       await page.locator('#interior-next').click();
       await page.waitForFunction(
@@ -144,6 +152,38 @@ try {
         return dot < 0;
       }, i),
     );
+    if (i === 3 || i === 4) {
+      const movement = await page.evaluate((i) => {
+        const d = window.digestive,
+          j = d.interior,
+          scene = j.scenes[i];
+        j.progress = 0.5;
+        j.time = 2;
+        j.render();
+        const mesh = i === 3 ? scene.details.nutrients : scene.details.water;
+        const before = mesh.instanceMatrix.array[12];
+        j.time = 3;
+        j.render();
+        return {
+          outward: mesh.instanceMatrix.array[12] > before + 0.05,
+          visible: mesh.visible,
+          villi: scene.details.villi?.count || 0,
+          bile: !!scene.details.bile,
+          water: !!scene.details.water,
+        };
+      }, i);
+      ok(
+        (i === 3 ? 'Nutrients' : 'Water') + ' visibly move out towards the wall',
+        movement.outward && movement.visible,
+      );
+      ok(
+        i === 3
+          ? 'Small intestine has villi and digestive-fluid entry'
+          : 'Colon absorbs water and has no villi',
+        i === 3 ? movement.villi > 1000 && movement.bile : movement.villi === 0 && movement.water,
+      );
+      await page.waitForTimeout(150);
+    }
     if (i) {
       await page.screenshot({ path: `assets/review/interior-${name}.png`, fullPage: true });
       await canvas.screenshot({ path: `assets/review/interior-${name}-scene.png` });
@@ -155,24 +195,41 @@ try {
     ok('Interior rendering budget: ' + name, stats.triangles < 180000 && stats.calls < 55);
     budget = { ...budget, [name]: stats };
   }
-  const beforeFinish = await page.evaluate(() => window.digestive.interior.position.toArray());
   await page.locator('#interior-next').click();
   ok(
-    'Last stop finishes with an accurate next destination',
+    'Final control begins exit travel without premature completion',
     await page.evaluate(
       () =>
-        window.digestive.interior.finished &&
-        document.querySelector('#interior-text').textContent.includes('small intestine'),
+        window.digestive.interior.running &&
+        !window.digestive.interior.finished &&
+        window.digestive.interior.position.z > -2.5,
     ),
+  );
+  await page.evaluate(() => {
+    const j = window.digestive.interior;
+    j.progress = 0.96;
+    j.update(1.2);
+  });
+  await page.waitForFunction(
+    () => window.digestive.interior.finished && window.digestive.camera.position.z < -7.5,
+    null,
+    { timeout: 30000 },
   );
   ok(
-    'Finishing early does not teleport the viewer',
-    await page.evaluate(
-      (p) =>
-        window.digestive.interior.position.toArray().every((x, i) => Math.abs(x - p[i]) < 1e-6),
-      beforeFinish,
-    ),
+    'Full journey ends outside the anal canal with waste discharged',
+    await page.evaluate(() => {
+      const j = window.digestive.interior;
+      return (
+        j.index === 6 &&
+        j.progress === 1 &&
+        j.position.z < -7.5 &&
+        j.scenes[6].details.exitCaption.visible &&
+        !j.scenes[6].food.visible &&
+        document.querySelector('#interior-kicker').textContent === 'JOURNEY COMPLETE'
+      );
+    }),
   );
+  await page.screenshot({ path: 'assets/review/interior-complete.png', fullPage: true });
   await page.locator('#interior-play').click();
   await page.waitForFunction(
     () => window.digestive.interior.index === 0 && !window.digestive.interior.transition,
@@ -186,6 +243,16 @@ try {
     ),
   );
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-stop="6"]').click();
+  await page.waitForFunction(
+    () => window.digestive.interior.index === 6 && !window.digestive.interior.transition,
+    null,
+    { timeout: 45000 },
+  );
+  ok(
+    'All seven stops remain accessible on mobile',
+    (await page.locator('#interior-step').textContent()).trim() === '7 / 7',
+  );
   await page.screenshot({ path: 'assets/review/interior-mobile.png', fullPage: true });
   ok(
     'Mobile interior UI fits the viewport',

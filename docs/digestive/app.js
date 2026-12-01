@@ -7,7 +7,7 @@ import { Manipulation, SPREAD_POSITIONS } from './manipulation.js?v=1.3.0';
 import { OrganMotion } from './organ-motion.js?v=1.3.0';
 import { DigestiveSimulation } from './simulation.js?v=1.3.0';
 import { paintControls, paintTask } from './mr-ui.js?v=1.3.0';
-import { InteriorJourney } from './interior-journey.js?v=1.3.0';
+import { InteriorJourney, INSIDE_STOPS } from './interior-journey.js?v=1.4.0';
 
 const $ = (id) => document.getElementById(id);
 const viewer = $('viewer');
@@ -173,11 +173,10 @@ function openInterior() {
 }
 function beginInteriorXR() {
   // The tracked pose remains in metres. Translate its parent, never the XR eyes.
-  const view = renderer.xr.getCamera();
-  positionPanels();
-  xrOrigin = xrRig.worldToLocal(view.getWorldPosition(new THREE.Vector3()));
-  const q = view.getWorldQuaternion(new THREE.Quaternion());
-  const yaw = new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
+  const head = viewerPose();
+  positionPanels(head);
+  xrOrigin = xrRig.worldToLocal(head.position.clone());
+  const yaw = new THREE.Euler().setFromQuaternion(head.quaternion, 'YXZ').y;
   xrRig.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
   moveInteriorRig();
 }
@@ -229,13 +228,15 @@ function closeInterior() {
 function updateInteriorUI() {
   if (!interior?.active) return;
   const s = interior.state;
-  $('interior-kicker').textContent = s.finished ? 'FIRST JOURNEY COMPLETE' : 'YOU ARE THE FOOD';
-  $('interior-name').textContent = s.finished ? 'From a bite to a mixture.' : s.name;
-  $('interior-verb').textContent = s.finished ? 'Next: the small intestine' : s.verb;
+  $('interior-kicker').textContent = s.finished ? 'JOURNEY COMPLETE' : 'YOU ARE THE FOOD';
+  $('interior-name').textContent = s.finished ? 'The journey is complete.' : s.name;
+  $('interior-verb').textContent = s.finished ? 'Nutrients in. Waste out.' : s.verb;
   $('interior-text').textContent = s.finished
-    ? 'The journey continues in the small intestine. Return to the outside view to follow digestion and absorption.'
+    ? 'Your body has taken in nutrients and water. The remaining waste has left through the anus. You have completed the digestive journey.'
     : s.text;
   $('interior-look').textContent = s.look;
+  $('interior-process').textContent = s.process;
+  $('interior-process').hidden = !s.process;
   $('interior-progress').value = s.progress;
   $('interior-play').textContent = s.finished
     ? 'Restart journey'
@@ -246,14 +247,26 @@ function updateInteriorUI() {
         : 'Start moving';
   $('interior-play').disabled = s.transitioning;
   $('interior-back').disabled = !s.canBack;
-  $('interior-next').disabled = s.transitioning;
+  $('interior-next').disabled = !s.canNext;
   $('interior-next').textContent = s.next;
-  $('interior-step').textContent = `${s.index + 1} / 3`;
+  $('interior-step').textContent = `${s.index + 1} / ${s.total}`;
   document.querySelectorAll('[data-stop]').forEach((button) => {
     button.classList.toggle('active', Number(button.dataset.stop) === s.index);
     button.setAttribute('aria-pressed', String(Number(button.dataset.stop) === s.index));
     button.disabled = s.transitioning;
   });
+  const nav = $('interior-stops');
+  if (nav.dataset.active !== String(s.index)) {
+    nav.dataset.active = s.index;
+    const button = nav.querySelector(`[data-stop="${s.index}"]`);
+    const left =
+      nav.scrollLeft +
+      button.getBoundingClientRect().left -
+      nav.getBoundingClientRect().left -
+      nav.clientWidth / 2 +
+      button.clientWidth / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+  }
   drawPanel();
 }
 function interiorNext() {
@@ -516,16 +529,13 @@ function inspect() {
   actor.attach(p);
   ghosts.get(selected).visible = true;
   p.userData.assembled = false;
-  const view = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+  const view = viewerPose();
   const target = new THREE.Vector3(0, -0.13, -0.58)
-    .applyQuaternion(view.getWorldQuaternion(new THREE.Quaternion()))
-    .add(view.getWorldPosition(new THREE.Vector3()));
+    .applyQuaternion(view.quaternion)
+    .add(view.position);
   p.position.copy(actor.worldToLocal(target));
   p.quaternion.copy(
-    actor
-      .getWorldQuaternion(new THREE.Quaternion())
-      .invert()
-      .multiply(view.getWorldQuaternion(new THREE.Quaternion())),
+    actor.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(view.quaternion),
   );
   p.scale
     .copy(p.userData.home.scale)
@@ -831,24 +841,26 @@ function drawPanel() {
   let buttons;
   if (interior?.active) {
     const stop = interior.state;
-    heading = stop.finished ? 'First journey complete' : stop.name + ' · ' + stop.verb;
+    heading = stop.finished ? 'Journey complete' : stop.name + ' · ' + stop.verb;
     body = stop.finished
-      ? 'Next: the small intestine. Follow the rest in the outside view.'
-      : stop.text;
+      ? 'Nutrients and water have entered your body. Waste has left through the anus. The digestive journey is complete.'
+      : stop.text + (stop.process ? ' ' + stop.process : '');
     buttons = [
       item(
         'travel-play',
         stop.finished ? 'Restart journey' : stop.running ? 'Pause travel' : 'Start moving',
         !stop.transitioning,
       ),
-      item('travel-next', stop.next, !stop.transitioning),
+      item('travel-next', stop.next, stop.canNext),
       item('travel-back', 'Previous stop', stop.canBack),
       item('travel-restart', 'Restart journey', !stop.transitioning),
       item('travel-exit', 'Back to outside view'),
     ];
     paintTask(taskPanel, {
-      kicker: stop.finished ? 'FIRST JOURNEY COMPLETE' : `YOU ARE THE FOOD · ${stop.index + 1} / 3`,
-      heading: stop.finished ? 'From a bite to a mixture.' : stop.name,
+      kicker: stop.finished
+        ? 'JOURNEY COMPLETE'
+        : `YOU ARE THE FOOD · ${stop.index + 1} / ${stop.total}`,
+      heading: stop.finished ? 'The journey is complete.' : stop.name,
       body,
       progress: stop.progress,
       hover: hoveredButton,
@@ -954,10 +966,34 @@ function dispatchMR(id) {
   drawPanel();
 }
 
-function positionPanels() {
-  const view = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera,
-    q = view.getWorldQuaternion(new THREE.Quaternion()),
-    pos = view.getWorldPosition(new THREE.Vector3()),
+function viewerPose() {
+  if (renderer.xr.isPresenting) {
+    try {
+      const frame = renderer.xr.getFrame(),
+        reference = renderer.xr.getReferenceSpace();
+      const pose = frame && reference ? frame.getViewerPose(reference) : null;
+      if (pose) {
+        const p = pose.transform.position,
+          q = pose.transform.orientation;
+        return {
+          position: xrRig.localToWorld(new THREE.Vector3(p.x, p.y, p.z)),
+          quaternion: xrRig
+            .getWorldQuaternion(new THREE.Quaternion())
+            .multiply(new THREE.Quaternion(q.x, q.y, q.z, q.w)),
+        };
+      }
+    } catch {
+      // Input can arrive between XR frames; retain the last rendered pose then.
+    }
+  }
+  return {
+    position: camera.getWorldPosition(new THREE.Vector3()),
+    quaternion: camera.getWorldQuaternion(new THREE.Quaternion()),
+  };
+}
+function positionPanels(view = viewerPose()) {
+  const q = view.quaternion,
+    pos = view.position,
     localQ = xrRig.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q);
   panel.mesh.position.copy(
     xrRig.worldToLocal(
@@ -1176,11 +1212,9 @@ function placeMR() {
     drawPanel();
     return;
   }
-  const view = renderer.xr.getCamera(),
-    pos = view.getWorldPosition(new THREE.Vector3()),
-    forward = new THREE.Vector3(0, 0, -1).applyQuaternion(
-      view.getWorldQuaternion(new THREE.Quaternion()),
-    );
+  const view = viewerPose(),
+    pos = view.position,
+    forward = new THREE.Vector3(0, 0, -1).applyQuaternion(view.quaternion);
   forward.y = 0;
   forward.normalize();
   actor.position.copy(pos).addScaledVector(forward, 1.35);
@@ -1200,9 +1234,9 @@ function updateXR(dt) {
   taskPanel.mesh.visible = mode === 'journey';
   // Keep the written task conspicuous above the model as the learner turns.
   if (taskPanel.mesh.visible) {
-    const view = renderer.xr.getCamera(),
-      q = view.getWorldQuaternion(new THREE.Quaternion()),
-      pos = view.getWorldPosition(new THREE.Vector3()),
+    const view = viewerPose(),
+      q = view.quaternion,
+      pos = view.position,
       target = xrRig.worldToLocal(new THREE.Vector3(0, 0.39, -1.5).applyQuaternion(q).add(pos)),
       localQ = xrRig.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q);
     taskPanel.mesh.position.lerp(target, 1 - Math.exp(-dt * 4));
@@ -1253,9 +1287,20 @@ $('interior-play').onclick = () => interior?.toggle();
 $('interior-back').onclick = () => interior?.previous();
 $('interior-next').onclick = interiorNext;
 $('interior-restart').onclick = () => interior?.restart();
-document
-  .querySelectorAll('[data-stop]')
-  .forEach((button) => (button.onclick = () => interior?.setStage(Number(button.dataset.stop))));
+const stopNavigation = $('interior-stops');
+INSIDE_STOPS.forEach((stop, index) => {
+  const button = document.createElement('button');
+  button.dataset.stop = index;
+  button.textContent = stop.name;
+  button.onclick = () => interior?.setStage(index);
+  stopNavigation.insertBefore(button, $('interior-step'));
+  if (index < INSIDE_STOPS.length - 1) {
+    const arrow = document.createElement('i');
+    arrow.textContent = '→';
+    arrow.setAttribute('aria-hidden', 'true');
+    stopNavigation.insertBefore(arrow, $('interior-step'));
+  }
+});
 
 $('pronounce').onclick = pronounce;
 $('inspect').onclick = inspect;
